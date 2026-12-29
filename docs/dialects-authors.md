@@ -1,12 +1,17 @@
-# Dialects Author Guide
+# Add a dialect
 
-sqldelight-check loads SQL dialect metadata through Java `ServiceLoader`. Built-in SQLDelight dialect metadata is
-packaged as dialect modules, and third-party dialects can be added through the `sqldelightCheckDialects` Gradle
-configuration.
+A dialect provider tells the checker which rules and source patterns apply to a SQLDelight database.
+It maps a Gradle artifact coordinate to a set of dialect IDs and scanner patterns.
+SQLDelight still parses the SQL and checks the dialect syntax.
 
-## Dependency
+For an existing integration, look for separate artifacts for the SQLDelight compiler dialect, checker
+metadata and any extra rules. For example, [sqldelight-oracle](https://github.com/sya-ri/sqldelight-oracle)
+supplies an Oracle dialect for SQLDelight, a provider for `sqldelightCheckDialects` and an optional
+Oracle rule set for `sqldelightCheckRuleSet`.
 
-Custom dialect projects should compile against the public API:
+## Compile against the public API
+
+Add this dependency to the provider library.
 
 ```kotlin
 dependencies {
@@ -14,7 +19,7 @@ dependencies {
 }
 ```
 
-Consumers add the published dialect artifact to the checked project:
+In the module being checked, add the metadata artifact alongside your SQLDelight setup. Substitute your library coordinate for the example.
 
 ```kotlin
 dependencies {
@@ -22,7 +27,7 @@ dependencies {
 }
 ```
 
-## Provider
+## Match a dialect coordinate
 
 Implement `SqlDialectProvider` and return dialect metadata for coordinates your provider owns.
 
@@ -61,19 +66,19 @@ class ExampleDialectProvider : SqlDialectProvider {
 }
 ```
 
-Register it in:
+Create the following service file in your provider module.
 
 ```text
 src/main/resources/META-INF/services/dev.s7a.sqldelight.check.api.SqlDialectProvider
 ```
 
-with the provider class name:
+The file contains the fully qualified class name.
 
 ```text
 com.example.sqldelight.dialects.ExampleDialectProvider
 ```
 
-## Resolution
+## Check provider resolution
 
 sqldelight-check resolves the SQLDelight dialect artifact coordinate for each database and asks discovered dialect
 providers for metadata. Providers from `sqldelightCheckDialects` are consulted before bundled providers, so a project can
@@ -83,19 +88,29 @@ unrelated coordinates.
 When no provider resolves a coordinate, sqldelight-check falls back to `DialectId.Unknown` with
 `SqlDialectSourcePatterns.SourceScannerDefault`.
 
-## Source Scanner Patterns
+Test the provider with one matching and one unrelated coordinate. Then run
+`./gradlew -PsqldelightCheck.logLevel=debug sqldelightCheck` in the consumer. Check the rule trace for
+a rule targeting the new dialect. For a file with a diagnostic, also inspect `database.dialect.ids` in the
+[JSON report](./reports.md). If the ID is missing, check the service descriptor and the dialect coordinate
+declared on that database.
+
+## Define scanner patterns
 
 `SqlDialectSourcePatterns` configures conservative source-text facts used by rules. It is not a parser grammar and does
 not validate whether a statement is accepted by a specific engine version. SQLDelight's parser is responsible for
 accepting or rejecting concrete SQL. Built-in presets describe broad dialect ID syntax so source-text rules do not
 misread valid-looking dialect constructs. Each source pattern has one or more roles describing what the syntax means to
-source-text rules. Start from `SourceScannerDefault.patterns` and add dialect-specific patterns:
+source-text rules. Start from `SourceScannerDefault.patterns` and add dialect-specific patterns.
 
 ```kotlin
+import dev.s7a.sqldelight.check.api.SqlDialectSourcePatternRole.ClauseBoundary
 import dev.s7a.sqldelight.check.api.SqlDialectSourcePatternRole.JoinModifier
+import dev.s7a.sqldelight.check.api.SqlDialectSourcePatternRole.TableReferenceBoundary
+import dev.s7a.sqldelight.check.api.SqlDialectSourcePatterns
+import dev.s7a.sqldelight.check.api.sourcePatterns
 import dev.s7a.sqldelight.check.api.withoutExpressions
 
-SqlDialectSourcePatterns(
+val patterns = SqlDialectSourcePatterns(
     patterns =
         SqlDialectSourcePatterns.SourceScannerDefault.patterns
             .withoutExpressions("RIGHT [OUTER] JOIN") +
@@ -130,11 +145,10 @@ additional role or block-kind implementations when it needs a meaning that the b
 Built-in SQLDelight dialect metadata lives in dedicated dialect modules, with source pattern presets such as
 `MySqlDialectSourcePatterns` and `PostgresDialectSourcePatterns`.
 
-## Dialect-Specific Diagnostic Refinements
+## Handle dialect-specific findings
 
-Dialect metadata should describe shared source structure, not exceptions for one specific rule. When a standard rule
-reports a false positive because a token has dialect-specific meaning, put that logic in a dialect rule set as a
-`DiagnosticRefinement` registered by a `DiagnosticRefinementProvider`.
+Use dialect metadata for shared source structure. When a standard rule
+reports a false positive because a token has dialect-specific meaning, register a [diagnostic refinement](./rule-set-authors.md#refine-a-diagnostic) in the dialect rule set.
 
 For example, PostgreSQL trigger events can contain `BEFORE UPDATE ON ...`. The `UPDATE` token is not an `UPDATE`
 statement, but that fact is PostgreSQL trigger knowledge. The PostgreSQL rule set refines

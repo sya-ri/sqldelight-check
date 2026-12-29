@@ -18,6 +18,47 @@ Open pull requests against `release/0.x` unless a maintainer explicitly asks for
 Use short, descriptive titles without agent-specific prefixes. Keep each pull request focused on one behavior, fix, or
 release task.
 
+## Documentation
+
+Edit guides in `docs/`. For a built-in rule, update the corresponding `rules/<set>/README.md` entry
+and example along with the provider. The site builds its rule index from those sources.
+The changelog comes from [CHANGELOG.md](CHANGELOG.md).
+
+Use Node.js 24 and the pnpm version in `package.json`. From the project root, run these commands to edit the guides.
+
+```sh
+pnpm install --frozen-lockfile --ignore-scripts
+pnpm docs:dev
+```
+
+Run `pnpm docs:build` to check the guides, navigation and README links. To preview the complete site,
+including the Kotlin API, run the following with JDK 25.
+
+```sh
+./gradlew :dokkaGeneratePublicationHtml
+pnpm docs:pages
+pnpm docs:preview
+```
+
+### Publish with API history
+
+For the version selector, start in a clean checkout or run `./gradlew clean`. Prepare the published
+API snapshots before running the Dokka and Pages commands above.
+
+```sh
+git clone --depth 1 --branch gh-pages https://github.com/sya-ri/sqldelight-check.git ../sqldelight-check-published
+node docs/.vitepress/versions.mjs ../sqldelight-check-published "$(./gradlew -q printVersion)"
+```
+
+The Pages workflow builds the complete site on pull requests with read-only access.
+Only a push to `main` or a manual run on `main` can update `gh-pages`.
+GitHub Pages serves the guides at [sqldelight-check.s7a.dev](https://sqldelight-check.s7a.dev/) and
+the versioned reference at [`/api/`](https://sqldelight-check.s7a.dev/api/). Keep the source set to the
+root of `gh-pages`. The branch holds the released Dokka HTML used to build the next version selector.
+
+When you change workflow dependencies, refresh the lock with `gh actions-lock --no-narrow`
+and verify it with `gh actions-lock --no-fix`.
+
 ## Quality Checks
 
 Use the Gradle wrapper:

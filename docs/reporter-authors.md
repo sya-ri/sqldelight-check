@@ -1,11 +1,12 @@
-# Reporter Author Guide
+# Build a reporter
 
-sqldelight-check loads external reporters through the `sqldelightCheckReporter` Gradle configuration and Java
-`ServiceLoader`.
+A reporter receives the diagnostics after rule execution and writes them in a format your tools consume.
+The [example reporter](https://github.com/sya-ri/sqldelight-check/tree/main/examples/custom-extensions/custom-reporter)
+writes a title, the diagnostic count and one line per finding.
 
-## Dependency
+## Compile against the reporter API
 
-Custom reporter projects should compile against the reporter API:
+Add this dependency in a JVM library. The plugin supplies the API at runtime.
 
 ```kotlin
 dependencies {
@@ -13,134 +14,71 @@ dependencies {
 }
 ```
 
-Consumers add the published reporter artifact to the checked project:
+## Write the report
 
-```kotlin
-dependencies {
-    sqldelightCheckReporter("com.example:my-sqldelight-reporter:1.0.0")
-}
-```
+Use `output.file()` for the primary file. For a report with assets, `output.file("assets/report.css")`
+creates a path relative to the configured output directory. Close each stream when writing finishes.
 
-## Provider
+<<< ../examples/custom-extensions/custom-reporter/src/main/kotlin/com/example/sqldelight/reporter/ExampleReporter.kt{kotlin}
 
-Implement `ReporterProvider`. Its `id` is the name users configure in `sqldelightCheck.reports`.
+The `title` option is optional. A report with zero diagnostics still records the title and count.
 
-```kotlin
-package com.example.sqldelight.reporter
+## Register the provider
 
-import dev.s7a.sqldelight.check.reporter.api.Reporter
-import dev.s7a.sqldelight.check.reporter.api.ReporterId
-import dev.s7a.sqldelight.check.reporter.api.ReporterProvider
+`ReporterProvider.id` is the name the consuming project uses in `reports`. The provider receives the
+configured options as a string map and passes it to the reporter.
 
-class ExampleReporterProvider : ReporterProvider {
-    override val id = ReporterId("example")
+<<< ../examples/custom-extensions/custom-reporter/src/main/kotlin/com/example/sqldelight/reporter/ExampleReporterProvider.kt{kotlin}
 
-    override fun create(options: Map<String, String>): Reporter =
-        ExampleReporter(options)
-}
-```
-
-Register it in:
+Create the service file in the reporter library at this path.
 
 ```text
 src/main/resources/META-INF/services/dev.s7a.sqldelight.check.reporter.api.ReporterProvider
 ```
 
-with the provider class name:
+Put the provider class name on its own line so Java `ServiceLoader` can discover it.
 
 ```text
 com.example.sqldelight.reporter.ExampleReporterProvider
 ```
 
-## Reporter
+## Enable the output in Gradle
 
-Reporters receive a stable `Report` model and write files through `ReportOutput`.
+Use `sqldelightCheckReporter` for the artifact and `report("example")` for the provider ID.
+Replace the coordinate with the one you publish.
 
 ```kotlin
-package com.example.sqldelight.reporter
-
-import dev.s7a.sqldelight.check.reporter.api.Report
-import dev.s7a.sqldelight.check.reporter.api.ReportOutput
-import dev.s7a.sqldelight.check.reporter.api.Reporter
-
-class ExampleReporter(
-    private val options: Map<String, String>,
-) : Reporter {
-    override fun write(
-        report: Report,
-        output: ReportOutput,
-    ) {
-        output.file().writer().use { writer ->
-            writer.appendLine("sqldelight-check diagnostics: ${report.summary.diagnostics}")
-        }
-    }
+dependencies {
+    sqldelightCheckReporter("com.example:custom-reporter:1.0.0")
 }
-```
 
-Reporter options are configured in `build.gradle.kts`:
-
-```kotlin
 sqldelightCheck {
     reports {
         report("example") {
             required.set(true)
-            options.put("format", "compact")
-            outputFile.set(layout.buildDirectory.file("reports/sqldelight-check/example.txt"))
-            outputDirectory.set(layout.buildDirectory.dir("reports/sqldelight-check/example"))
+            options.put("title", "Custom sqldelight-check report")
+            outputFile.set(layout.buildDirectory.file("reports/sqldelight-check/custom.txt"))
+            outputDirectory.set(layout.buildDirectory.dir("reports/sqldelight-check/custom"))
         }
     }
 }
 ```
 
-## Typed Gradle DSL
+If you also distribute a Gradle plugin, you can expose typed options in a `ReporterExtension`
+subclass. Override `resolvedOptions()` to merge `super.resolvedOptions()` with your typed values
+converted to strings. The built-in
+[JSON extension](https://github.com/sya-ri/sqldelight-check/blob/main/gradle-plugin/src/main/kotlin/dev/s7a/sqldelight/check/gradle/JsonReporterExtension.kt)
+maps `prettyPrint` this way.
 
-Reporter providers receive options as `Map<String, String>`, so every reporter can be configured with `options`.
-If a reporter is bundled with a Gradle plugin, prefer exposing common options through a typed extension that extends
-`ReporterExtension`, while still mapping those values to the reporter's string options before creating the reporter.
-Override `resolvedOptions()` to make that mapping reusable by the Gradle task.
+## Verify the result
 
-Built-in reporters follow this pattern: `JsonReporterExtension` and `SarifReporterExtension` expose
-`prettyPrint: Property<Boolean>`, while `TextReporterExtension`, `HtmlReporterExtension`,
-`MarkdownReporterExtension`, and `GitHubAnnotationsReporterExtension` exist as reporter-specific extension types even
-when they currently only inherit the shared reporter settings.
+From the repository root, run the included consumer with its [custom rule](./rule-set-authors.md).
 
-```kotlin
-public open class ExampleReporterExtension
-    @Inject
-    constructor(
-        name: String,
-        objects: ObjectFactory,
-    ) : ReporterExtension(name, objects) {
-        public val compact: Property<Boolean> =
-            objects.property(Boolean::class.java)
-
-        override fun resolvedOptions(): Map<String, String> =
-            buildMap {
-                putAll(super.resolvedOptions())
-                if (compact.isPresent) {
-                    put("compact", compact.get().toString())
-                }
-            }
-    }
+```sh
+./gradlew -p examples/custom-extensions sqldelightCheck
+cat examples/custom-extensions/build/reports/sqldelight-check/custom.txt
 ```
 
-Users can then configure the typed option without stringly-typed Gradle code:
-
-```kotlin
-sqldelightCheck {
-    reports {
-        json {
-            prettyPrint.set(true)
-        }
-    }
-}
-```
-
-Reporter output files are managed by sqldelight-check. Single-file reporters should write to `output.file()`.
-Reporters that need assets or shards can write relative paths with `output.file("assets/report.css")`. A reporter
-should avoid reading project files directly unless its format explicitly requires it.
-
-## Example Project
-
-See `examples/custom-extensions/custom-reporter` for a runnable custom reporter loaded by
-`examples/custom-extensions`.
+Look for the configured title and a line beginning with `example:no-select-star`. If the standard files
+are present but `custom.txt` is missing, check the service file in the reporter JAR, the configured ID
+and `required.set(true)`. See [reports and CI](./reports.md) for uploading the result after a failed check.

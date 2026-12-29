@@ -1,119 +1,102 @@
-# Rule Set Author Guide
+# Write a rule set
 
-sqldelight-check loads external rule sets through the `sqldelightCheckRuleSet` Gradle configuration and Java
-`ServiceLoader`.
+A rule set is a JVM library. It registers a provider with Java `ServiceLoader`, inspects the SQL
+for each database and reports diagnostics. The
+[example project](https://github.com/sya-ri/sqldelight-check/tree/main/examples/custom-extensions)
+reports `example:no-select-star` with a message chosen by the consuming project.
 
-## Dependency
+## Compile against the rule API
 
-Custom rule set projects should compile against the rule API:
-
-```kotlin
-dependencies {
-    compileOnly("dev.s7a:sqldelight-check-rule-api:0.3.2")
-}
-```
-
-Consumers add the published rule set artifact to the checked project:
+Add this dependency in the rule library. The Gradle plugin supplies the API at runtime.
 
 ```kotlin
 dependencies {
-    sqldelightCheckRuleSet("com.example:my-sqldelight-rules:1.0.0")
+    compileOnly("dev.s7a:sqldelight-check-rule-api:0.3.3")
 }
 ```
 
-## Provider
+## Report a diagnostic
 
-Implement `RuleSetProvider` and return one `RuleProvider` per rule:
+The following class comes from the runnable example. It checks query files and points at the
+wildcard so editors can highlight the exact character.
 
-```kotlin
-package com.example.sqldelight.rules
+<<< ../examples/custom-extensions/custom-ruleset/src/main/kotlin/com/example/sqldelight/rules/NoSelectStarRule.kt{kotlin}
 
-import dev.s7a.sqldelight.check.api.RuleSetId
-import dev.s7a.sqldelight.check.rule.api.RuleProvider
-import dev.s7a.sqldelight.check.rule.api.RuleSetProvider
+The regular expression keeps the example short. It can also match text inside comments or literals.
+For checks that depend on SQL structure, use the [token and source helpers](#work-with-sql-structure).
 
-class ExampleRuleSetProvider : RuleSetProvider {
-    override val id = RuleSetId("example")
+## Register the provider
 
-    override fun ruleProviders(): Set<RuleProvider> =
-        setOf(
-            RuleProvider(::ExampleRule),
-        )
-}
-```
+The provider supplies the `example` prefix. Use a distinct prefix for your own library and
+return one `RuleProvider` per rule.
 
-Register it in:
+<<< ../examples/custom-extensions/custom-ruleset/src/main/kotlin/com/example/sqldelight/rules/ExampleRuleSetProvider.kt{kotlin}
+
+Create the service file at this path in the library.
 
 ```text
 src/main/resources/META-INF/services/dev.s7a.sqldelight.check.rule.api.RuleSetProvider
 ```
 
-with the provider class name:
+Put the fully qualified provider class name on its own line.
 
 ```text
 com.example.sqldelight.rules.ExampleRuleSetProvider
 ```
 
-## Rule
+## Load and test the rule
 
-Rules implement `Rule` and report diagnostics through `DiagnosticReporter`.
+Add your library to the module being checked. Replace the example coordinate if you published it
+under a different name.
 
 ```kotlin
-package com.example.sqldelight.rules
-import dev.s7a.sqldelight.check.api.DialectId
-import dev.s7a.sqldelight.check.api.RuleId
-import dev.s7a.sqldelight.check.api.Severity
-import dev.s7a.sqldelight.check.rule.api.DiagnosticReporter
-import dev.s7a.sqldelight.check.rule.api.Rule
-import dev.s7a.sqldelight.check.rule.api.RuleContext
+dependencies {
+    sqldelightCheckRuleSet("com.example:custom-ruleset:1.0.0")
+}
 
-class ExampleRule : Rule {
-    override val id = RuleId("example")
-    override val defaultSeverity = Severity.Warning
-    override val defaultEnable = true
-
-    override fun isApplicable(context: RuleContext): Boolean =
-        DialectId("example") in context.database.dialect.ids
-
-    override fun run(
-        context: RuleContext,
-        reporter: DiagnosticReporter,
-    ) {
-        // Inspect context.file.content, context.file.kind, context.facts, context.database, and context.options.
+sqldelightCheck {
+    rules {
+        rule("example:no-select-star") {
+            options.put("message", "List the fields returned by this query.")
+        }
     }
 }
 ```
 
-`RuleContext` intentionally exposes sqldelight-check-owned models instead of SQLDelight compiler internals. This keeps
-custom rules stable across supported SQLDelight `2.x` versions.
+To test the included implementation from a checkout of sqldelight-check, run the following command.
 
-## PSI And Stable Facts
+```sh
+./gradlew -p examples/custom-extensions sqldelightCheck
+```
 
-Custom rules should not depend on SQLDelight PSI or IntelliJ PSI classes. Those
-types are implementation details of the SQLDelight version selected by the
-checked project, so exposing them from `rule-api` would make third-party rule
-sets version-sensitive.
+Look for `example:no-select-star` in `examples/custom-extensions/build/reports/sqldelight-check/report.json`.
+The built-in `standard:no-select-star` can also appear for the same query. If your rule is missing, check that the
+JAR contains the service file, the provider can be constructed and the ID in Gradle matches the composed ID.
 
-Use `RuleContext.facts` for parser-backed structure that sqldelight-check
-intends to keep stable. Use `RuleContext.file.content` and
-`RuleContext.file.kind` only for conservative source-text checks such as
-comments, line endings, file-kind gates, or token-level policies.
+## Work with SQL structure
 
-When a rule needs structure that `SqlFacts` does not expose yet, prefer adding a
-stable fact type to `rule-api` over reaching into SQLDelight internals.
+Use the data on `RuleContext`. The published API keeps custom rules independent of SQLDelight and IntelliJ PSI versions.
 
-`rule-api` also provides small source-text helpers for rules that only need
-offset-stable text checks:
+| Need | API |
+| --- | --- |
+| Input text and query or migration scope | `context.file.content` and `context.file.kind` |
+| Database and [dialect metadata](./dialects-authors.md) | `context.database.dialect` |
+| Statement facts and shared blocks | `context.facts` and `context.sourceStructure` |
+| Convert offsets to a diagnostic range | `String.rangeAtOffsets(startOffset, endOffset)` |
+| Ignore comments and quoted text | `String.sqlTokens()` or `String.maskSqlCommentsAndQuotedText()` |
+| Match dialect patterns | `List<SqlToken>.findSourcePattern(...)` |
+| Report matching statements | `Rule.reportSqlStatementMatches(...)` |
 
-- `String.rangeAtOffsets(startOffset, endOffset)` converts offsets to a `SourceRange`.
-- `String.sqlTokens()` scans SQL-like identifiers outside comments and quoted text.
-- `List<SqlToken>.findSourcePattern(...)` matches dialect-provided source patterns against token streams.
-- `Rule.reportSqlStatementMatches(...)` tokenizes source text, splits it into statements, and reports matched ranges.
-- `String.maskSqlCommentsAndQuotedText()` masks comments and quoted text while preserving offsets.
-- `option(...)` declares custom typed rule options that sqldelight-check can validate.
+Set `targetDialect` to restrict automatic selection by database. Override `isApplicable` to restrict it further,
+for example to `SourceFileKind.Query`. Use `defaultEnable = false` for an opt-in rule. Explicitly enabling a rule
+bypasses automatic selection. Keep essential checks inside `run` if the rule cannot handle some inputs.
 
-Helpers that omit `defaultValue` produce nullable options. Helpers that include
-`defaultValue` produce non-null options.
+## Declare options
+
+Declare each option as a delegate on the rule, then read it from `context.options`.
+For example, `private val maxOption by positiveIntOption("max", 8)` accepts positive integers and returns
+`8` when omitted. In `run`, read it with `context.options[maxOption]`. Helpers without a default produce
+nullable options. The checker warns about unknown and deprecated options.
 
 | Value | Single option | List option |
 | --- | --- | --- |
@@ -128,211 +111,29 @@ Helpers that omit `defaultValue` produce nullable options. Helpers that include
 | Enum name, case-insensitive | `enumOption(...)` | `enumListOption(...)` |
 | `KeyedEnum.key`, case-insensitive | `keyedEnumOption(...)` | `keyedEnumListOption(...)` |
 
-Use the token helpers for simple source-text policies before writing the same
-masking, statement splitting, and range mapping by hand:
+For a shared custom format, wrap `option` or `listOption` in a reusable delegate. For example, convert a pattern to a regular
+expression in the option parser.
 
 ```kotlin
-import dev.s7a.sqldelight.check.api.RuleId
-import dev.s7a.sqldelight.check.api.Severity
-import dev.s7a.sqldelight.check.dialects.sqlite.ForeignKeysOffValue
-import dev.s7a.sqldelight.check.dialects.sqlite.ForeignKeysPragmaStatementStart
-import dev.s7a.sqldelight.check.dialects.sqlite.SQLiteDialectId
-import dev.s7a.sqldelight.check.rule.api.DiagnosticReporter
-import dev.s7a.sqldelight.check.rule.api.Rule
-import dev.s7a.sqldelight.check.rule.api.RuleContext
-import dev.s7a.sqldelight.check.rule.api.findSourcePatternsInOrder
-import dev.s7a.sqldelight.check.rule.api.reportSqlStatementMatches
-
-class NoForeignKeysOffRule : Rule {
-    override val id: RuleId = RuleId("no-foreign-keys-off")
-    override val defaultSeverity: Severity = Severity.Error
-    override val defaultEnable: Boolean = true
-    override val targetDialect = SQLiteDialectId
-
-    override fun run(
-        context: RuleContext,
-        reporter: DiagnosticReporter,
-    ) {
-        reportSqlStatementMatches(
-            context = context,
-            reporter = reporter,
-            message = "Avoid disabling SQLite foreign key enforcement.",
-        ) { statement ->
-            statement.findSourcePatternsInOrder(
-                context.database.dialect.sourcePatterns,
-                ForeignKeysPragmaStatementStart,
-                ForeignKeysOffValue,
-            )
-        }
-    }
-}
+private val patternOption by option("pattern", Regex("""\btmp_""")) { Regex(it) }
 ```
 
-Declare configurable rule options inside the rule with delegate helpers.
-sqldelight-check warns when build configuration contains an option that the
-rule did not declare, and also warns when a configured option is marked
-deprecated:
+## Refine a diagnostic
 
-```kotlin
-import dev.s7a.sqldelight.check.rule.api.Rule
-import dev.s7a.sqldelight.check.api.RuleId
-import dev.s7a.sqldelight.check.api.Severity
-import dev.s7a.sqldelight.check.rule.api.DiagnosticReporter
-import dev.s7a.sqldelight.check.rule.api.KeyedEnum
-import dev.s7a.sqldelight.check.rule.api.RuleContext
-import dev.s7a.sqldelight.check.rule.api.intListOption
-import dev.s7a.sqldelight.check.rule.api.keyedEnumOption
-import dev.s7a.sqldelight.check.rule.api.positiveIntOption
+A dialect may know that a finding from a standard rule is a false positive. For example, `UPDATE` inside
+a PostgreSQL trigger declaration describes an event. It does not change rows.
 
-class MaxExampleRule : Rule {
-    private val maxOption by positiveIntOption("max", 10)
-    private val idsOption by intListOption("ids")
-    private val modeOption by keyedEnumOption("mode", Mode.Strict)
+Register a `DiagnosticRefinementProvider` through `RuleSetProvider.diagnosticRefinementProviders()`.
+Set `targetRuleId` to the full ID, such as `QualifiedRuleId("standard:no-update-without-where")`.
+In `refine`, examine the reported range in its surrounding statement. Return the diagnostic to keep it
+or `null` to suppress it. Refinement runs after ID and severity resolution and before SQL comment suppressions.
 
-    override val id = RuleId("max-example")
-    override val defaultSeverity = Severity.Warning
+See the [PostgreSQL provider and its refinements](https://github.com/sya-ri/sqldelight-check/tree/main/rules/postgres/src/main/kotlin/dev/s7a/sqldelight/check/rules/postgres)
+for a working implementation.
 
-    override fun run(context: RuleContext, reporter: DiagnosticReporter) {
-        val max = context.options[maxOption]
-        val ids = context.options[idsOption].orEmpty()
-        val mode = context.options[modeOption]
-        // ...
-    }
+## Offer a fix
 
-    private enum class Mode(
-        override val key: String,
-    ) : KeyedEnum {
-        Strict("strict"),
-        Relaxed("relaxed"),
-    }
-}
-```
-
-When a rule set needs the same custom parsing in multiple rules, wrap
-`option(...)` or `listOption(...)` in a small rule-set-local delegate function
-instead of repeating parser logic inside each rule:
-
-```kotlin
-import dev.s7a.sqldelight.check.api.RuleId
-import dev.s7a.sqldelight.check.api.Severity
-import dev.s7a.sqldelight.check.rule.api.DiagnosticReporter
-import dev.s7a.sqldelight.check.rule.api.Rule
-import dev.s7a.sqldelight.check.rule.api.RuleContext
-import dev.s7a.sqldelight.check.rule.api.RuleOption
-import dev.s7a.sqldelight.check.rule.api.RuleOptionDeprecation
-import dev.s7a.sqldelight.check.rule.api.option
-import kotlin.properties.ReadOnlyProperty
-
-private fun patternOption(
-    name: String,
-    defaultValue: Regex,
-    deprecation: RuleOptionDeprecation? = null,
-): ReadOnlyProperty<Rule, RuleOption<Regex>> =
-    option(name, defaultValue, deprecation) { value -> Regex(value) }
-
-class ForbiddenNameRule : Rule {
-    private val forbiddenNamePatternOption by patternOption(
-        name = "forbiddenNamePattern",
-        defaultValue = Regex("""\btmp_"""),
-    )
-
-    override val id = RuleId("forbidden-name")
-    override val defaultSeverity = Severity.Warning
-
-    override fun run(context: RuleContext, reporter: DiagnosticReporter) {
-        val forbiddenNamePattern = context.options[forbiddenNamePatternOption]
-        // ...
-    }
-}
-```
-
-## IDs And Configuration
-
-Rules expose only their local ID. sqldelight-check combines the provider ID and
-rule ID into the configured `rule-set:rule-name` ID:
-
-```kotlin
-sqldelightCheck {
-    ruleSets {
-        ruleSet("example") {
-            enabled.set(true)
-        }
-    }
-    rules {
-        rule("example:example") {
-            severity.set(Severity.Error)
-            options.put("optionName", "value")
-        }
-    }
-}
-```
-
-Custom rules can set `defaultEnable = false` to stay disabled unless users
-explicitly enable them. When `defaultEnable = true`, rules use automatic
-applicability: `Rule.targetDialect` and `Rule.isApplicable(context)` decide
-whether the rule runs for a database/file. Explicit `Enabled` and `Disabled`
-settings remain user overrides.
-
-## Diagnostic Refinements
-
-Rule sets can inspect diagnostics emitted by any rule and either keep or suppress them. Use a diagnostic refinement when
-your rule set has contextual knowledge that narrows another rule without making that rule depend on your dialect or
-integration.
-
-```kotlin
-package com.example.sqldelight.rules
-
-import dev.s7a.sqldelight.check.api.Diagnostic
-import dev.s7a.sqldelight.check.api.QualifiedRuleId
-import dev.s7a.sqldelight.check.api.RuleSetId
-import dev.s7a.sqldelight.check.rule.api.DiagnosticRefinement
-import dev.s7a.sqldelight.check.rule.api.DiagnosticRefinementProvider
-import dev.s7a.sqldelight.check.rule.api.RuleContext
-import dev.s7a.sqldelight.check.rule.api.RuleProvider
-import dev.s7a.sqldelight.check.rule.api.RuleSetProvider
-
-class ExampleRuleSetProvider : RuleSetProvider {
-    override val id = RuleSetId("example")
-
-    override fun ruleProviders(): Set<RuleProvider> = emptySet()
-
-    override fun diagnosticRefinementProviders(): Set<DiagnosticRefinementProvider> =
-        setOf(DiagnosticRefinementProvider(::ExampleSelectRefinement))
-}
-
-class ExampleSelectRefinement : DiagnosticRefinement {
-    override val targetRuleId =
-        QualifiedRuleId("standard:no-unbounded-select")
-
-    override fun refine(
-        context: RuleContext,
-        diagnostic: Diagnostic,
-    ): Diagnostic? =
-        if (context.file.content.contains("EXAMPLE DIALECT LIMIT")) {
-            null
-        } else {
-            diagnostic
-        }
-}
-```
-
-Refinements run after rule IDs and configured severities are resolved and before source-level disable directives are
-applied. Returning the original diagnostic keeps it; returning `null` suppresses it.
-
-## Fixes
-
-Rules may attach fixes to diagnostics. Use safe fixes only for edits that should preserve SQL behavior, such as
-whitespace, line endings, or redundant punctuation. Token rewrites should normally be unsafe so users must opt in with:
-
-```kotlin
-sqldelightCheck {
-    fix {
-        unsafe.set(true)
-    }
-}
-```
-
-## Example Project
-
-See `examples/custom-extensions/custom-ruleset` for a runnable custom rule set loaded by
-`examples/custom-extensions`.
+Attach `Fix` values with `TextEdit` ranges to the diagnostic. Mark an edit `FixSafety.Safe` only if it
+preserves the intended behavior. An edit that could change a result needs `FixSafety.Unsafe` and
+[explicit opt-in](./configuration.md#fixes). Test the edited SQL twice to catch a fix that keeps changing
+the same statement. Include tests for overlapping edits and comments around the affected range.

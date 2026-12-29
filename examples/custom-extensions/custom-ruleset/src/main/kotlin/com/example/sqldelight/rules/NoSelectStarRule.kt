@@ -8,8 +8,11 @@ import dev.s7a.sqldelight.check.rule.api.DiagnosticReporter
 import dev.s7a.sqldelight.check.rule.api.Rule
 import dev.s7a.sqldelight.check.rule.api.RuleContext
 import dev.s7a.sqldelight.check.rule.api.rangeAtOffsets
+import dev.s7a.sqldelight.check.rule.api.stringOption
 
 public class NoSelectStarRule : Rule {
+    private val messageOption by stringOption("message", "Avoid SELECT * in public SQLDelight queries.")
+
     override val id: RuleId = RuleId("no-select-star")
     override val defaultSeverity: Severity = Severity.Warning
     override val defaultEnable: Boolean = true
@@ -29,7 +32,7 @@ public class NoSelectStarRule : Rule {
                 reporter.report(
                     RuleDiagnostic(
                         severity = defaultSeverity,
-                        message = context.options["message"] ?: "Avoid SELECT * in public SQLDelight queries.",
+                        message = context.options[messageOption],
                         file = context.file,
                         range = content.rangeAtOffsets(starOffset, starOffset + 1),
                         database = context.database,
