@@ -7,8 +7,8 @@ sqldelight-check uses a stable `main` branch and release-line development branch
 - `main` points at the latest published release.
 - `release/0.x` is the development branch for the current pre-1.0 release line.
 - Feature, fix, and dependency update pull requests should target `release/0.x`.
-- Release preparation is merged into `release/0.x` first, then `main` is advanced to the published release commit after artifacts are published.
-- A publish pull request from `release/0.x` to `main` is created automatically when `release/0.x` is updated.
+- Each push to `release/0.x` opens or updates a publish pull request to `main`.
+- Merging that pull request triggers the documentation deployment. For a release, [publish the artifacts](#publishing) from the merge commit.
 - Do not include agent-specific names in branch names.
 
 ## Pull Requests
@@ -22,7 +22,7 @@ release task.
 
 Edit guides in `docs/`. For a built-in rule, update the corresponding `rules/<set>/README.md` entry
 and example along with the provider. The site builds its rule index from those sources.
-The changelog comes from [CHANGELOG.md](CHANGELOG.md).
+Edit [core/README.md](core/README.md) for suppressions and baselines. The changelog comes from [CHANGELOG.md](CHANGELOG.md).
 
 Use Node.js 24 and the pnpm version in `package.json`. From the project root, run these commands to edit the guides.
 
@@ -103,7 +103,7 @@ publish pull request based on the previous published merge point.
 
 Do not push directly to `main`. If `main` needs to advance, merge the publish pull request.
 
-Publishing is not automated yet. Use this checklist for each release.
+Publish the Maven artifacts and Gradle plugin manually for each release.
 
 1. Confirm the release version on the publish branch:
 
