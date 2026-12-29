@@ -47,7 +47,8 @@ internal class SqlDelightProjectResolver(
 
         return resolved
             .groupBy { input -> input.analysisInput.database.name }
-            .map { (_, inputs) -> mergeResolvedSqlDelightInputs(inputs) }
+            .values
+            .map(::mergeResolvedSqlDelightInputs)
     }
 
     private fun resolveTask(task: SqlDelightTask): ResolvedSqlDelightInput {
@@ -55,9 +56,7 @@ internal class SqlDelightProjectResolver(
         val databaseName = task.options.get().className
         val dialectConfiguration = project.configurations.findByName("${databaseName}DialectClasspath")
         val dialect = resolveDialect(dialectConfiguration)
-        val sourceFolders = resolveSourceFolders(compilationUnit)
-        val localSourceFolders = sourceFolders.filterNot { folder -> folder.dependency }
-        val sourceFiles = resolveSourceFiles(localSourceFolders)
+        val sourceFiles = resolveSourceFiles(compilationUnit)
 
         return ResolvedSqlDelightInput(
             analysisInput =
@@ -68,17 +67,11 @@ internal class SqlDelightProjectResolver(
         )
     }
 
-    private fun resolveSourceFolders(compilationUnit: SqlDelightCompilationUnitImpl): List<ResolvedSourceFolder> =
+    private fun resolveSourceFiles(compilationUnit: SqlDelightCompilationUnitImpl): List<SourceFile> =
         compilationUnit
             .sourceFolders
-            .map { sourceFolder ->
-                ResolvedSourceFolder(file = sourceFolder.folder, dependency = sourceFolder.dependency)
-            }
-
-    private fun resolveSourceFiles(sourceFolders: List<ResolvedSourceFolder>): List<SourceFile> =
-        sourceFolders
-            .map { sourceFolder -> sourceFolder.file }
-            .flatMap { folder -> sqlDelightFiles(folder) }
+            .filterNot { sourceFolder -> sourceFolder.dependency }
+            .flatMap { sourceFolder -> sqlDelightFiles(sourceFolder.folder) }
             .distinctBy { file -> file.path }
             .sortedBy { file -> file.path }
 
@@ -173,11 +166,6 @@ internal fun mergeResolvedSqlDelightInputs(inputs: List<ResolvedSqlDelightInput>
             ),
     )
 }
-
-private data class ResolvedSourceFolder(
-    val file: File,
-    val dependency: Boolean,
-)
 
 private fun Configuration.directModuleDependencies(): List<ModuleDependency> =
     dependencies

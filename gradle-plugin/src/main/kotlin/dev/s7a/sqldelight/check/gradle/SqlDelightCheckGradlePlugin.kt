@@ -179,7 +179,7 @@ public class SqlDelightCheckGradlePlugin : Plugin<Project> {
         listProperty: ListProperty<SqlDelightDatabaseSpec>,
         databases: Map<String, DatabaseDiscovery>,
     ) {
-        databases.forEach { (name, discovery) ->
+        databases.forEach { name, discovery ->
             val spec = objects.newInstance(SqlDelightDatabaseSpec::class.java)
             spec.name.set(name)
             spec.dialectCoordinate.set(discovery.dialectCoordinate)
@@ -290,7 +290,7 @@ private fun Project.configureDefaultReports(extension: SqlDelightCheckExtension)
             "markdown" to false,
             "github-annotations" to false,
         )
-    defaults.forEach { (name, required) ->
+    defaults.forEach { name, required ->
         extension.reports.maybeCreate(name).apply {
             this.required.convention(required)
             outputFile.convention(layout.buildDirectory.file("reports/sqldelight-check/report.$name"))
