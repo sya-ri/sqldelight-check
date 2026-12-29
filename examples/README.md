@@ -1,32 +1,37 @@
-# Examples
+# Run the examples
 
-This directory contains runnable sqldelight-check example projects.
+Use JDK 25 and the Gradle wrapper from the root of this repository. Both projects use
+the sqldelight-check plugin from this checkout. The first build resolves SQLDelight and
+the other dependencies from the configured repositories.
 
-## Basic
+## Inspect a query
 
-`basic` is a minimal SQLDelight JVM project that applies the local sqldelight-check Gradle plugin through a composite
-build.
-
-Run it from the repository root:
-
-```shell
+```sh
 ./gradlew -p examples/basic sqldelightCheck
 ```
 
-The task analyzes `examples/basic/src/main/sqldelight`, then writes JSON, SARIF, and text reports under
-`examples/basic/build/reports/sqldelight-check/`.
+Open [Player.sq](basic/src/main/sqldelight/com/example/Player.sq). The wildcard in `selectAll`
+produces a `standard:no-select-star` warning. In `examples/basic/build/reports/sqldelight-check/report.json`,
+look for the rule ID, database name and source range. The task also writes `report.sarif` and `report.text`.
 
-## Custom Extensions
+Change `SELECT *` to `SELECT id, name` and run the command again. The wildcard warning should disappear.
+The informational finding about an unbounded query remains until you add a filter or limit.
+The [getting started guide](https://sqldelight-check.s7a.dev/getting-started.html) shows one way to paginate it.
 
-`custom-extensions` is a SQLDelight JVM project that loads a custom rule set and a custom reporter from included builds:
+## Load a rule and a reporter
 
-- `custom-ruleset` contributes `example:no-select-star`.
-- `custom-reporter` contributes an `example` text reporter.
+The [second project](custom-extensions/build.gradle.kts) includes two builds. Each compiles against
+its published API. Gradle substitutes the local modules for the example artifact coordinates, so
+you can run both extensions without publishing a JAR.
 
-Run it from the repository root:
-
-```shell
+```sh
 ./gradlew -p examples/custom-extensions sqldelightCheck
+cat examples/custom-extensions/build/reports/sqldelight-check/custom.txt
 ```
 
-The custom reporter writes `examples/custom-extensions/build/reports/sqldelight-check/custom.txt`.
+- [custom-ruleset](custom-extensions/custom-ruleset) reports `example:no-select-star` in [Player.sq](custom-extensions/src/main/sqldelight/com/example/Player.sq).
+- [custom-reporter](custom-extensions/custom-reporter) writes a title, count and findings to `custom.txt`.
+
+Change the `message` option in [build.gradle.kts](custom-extensions/build.gradle.kts) and rerun the command.
+Look for the new message on the line that starts with `example:no-select-star`. The built-in wildcard rule
+has its own ID and message.

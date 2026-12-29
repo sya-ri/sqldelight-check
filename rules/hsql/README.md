@@ -1,42 +1,43 @@
-# sqldelight-check hsql rules
+# HSQL rules
 
-`sqldelight-check-rules-hsql` is the HSQL-specific rule slot.
+For an HSQL database, sqldelight-check looks for administrative commands and file dependencies in SQLDelight sources. It checks each statement separately and ignores keywords in comments and string literals.
 
-These rules are gated by `HsqlDialectId` and cover HSQL settings and
-operations that are better kept out of versioned SQLDelight schema files.
+## Rule summary
 
-## Rule Set ID
+| Rule ID | Default | Severity | Fix | Purpose |
+| --- | --- | --- | --- | --- |
+| [`hsql:no-database-file-settings`](#hsqlno-database-file-settings) | On | Error | None | Configure storage settings when provisioning the database. |
+| [`hsql:no-system-operations`](#hsqlno-system-operations) | On | Error | None | Run administrative commands separately from schema changes. |
+| [`hsql:no-text-table-source`](#hsqlno-text-table-source) | On | Warning | None | Avoid dependencies on external files in a schema. |
 
-```kotlin
-sqldelightCheck {
-    ruleSets {
-        hsql {
-            enabled.set(false)
-        }
-    }
-}
+## `hsql:no-database-file-settings`
+
+`SET DATABASE` and `SET FILES` change settings for the whole database. The following statements change the default table type and the delay before writes reach disk.
+
+```sql
+SET DATABASE DEFAULT TABLE TYPE CACHED;
+SET FILES WRITE DELAY 10;
 ```
 
-Rule IDs use the `hsql:<rule-name>` form.
+Apply these settings when provisioning the database so each environment can choose its own storage policy.
 
-## Configuration Model
+## `hsql:no-system-operations`
 
-- `🟢` in the Enable column when enabled automatically for HSQL dialects.
-- `❌` or `⚠️` in the Severity column for the built-in default severity.
-- The Fix column is blank when write tasks do not attach a fix.
+The rule reports `BACKUP DATABASE`, `CHECKPOINT`, `PERFORM EXPORT`, `PERFORM IMPORT`, `SCRIPT` and `SHUTDOWN`. For example, a migration containing this command would also reorganize the database files.
 
-Built-in rules use `Severity.Error` for high-risk findings and `Severity.Warning` for other visible findings.
-`Severity.Info` is supported for advisory findings and user configuration.
+```sql
+CHECKPOINT DEFRAG;
+```
 
-## Rule Summary
+Schedule the operation in a maintenance job so you can control when it runs.
 
-| Rule ID | Enable | Severity | Fix | Purpose |
-| --- | --- | --- | --- | --- |
-| [`hsql:no-database-file-settings`](#hsqlno-database-file-settings) | 🟢 | ❌ |  | Disallow database or file settings in schema and migration sources. |
-| [`hsql:no-system-operations`](#hsqlno-system-operations) | 🟢 | ❌ |  | Disallow HSQL system operations in schema and migration sources. |
-| [`hsql:no-text-table-source`](#hsqlno-text-table-source) | 🟢 | ⚠️ |  | Disallow HSQL text-table sources in versioned SQLDelight files. |
+## `hsql:no-text-table-source`
 
-## Notes
+Both `CREATE TEXT TABLE` and `SET TABLE … SOURCE` trigger a warning. This example depends on a CSV file that may be missing when the same schema runs on another machine.
 
-The HSQL rule set is intentionally small. It focuses on the few HSQL-specific
-operations that are most likely to be accidental in SQLDelight migrations.
+```sql
+CREATE TEXT TABLE player (id BIGINT PRIMARY KEY, name VARCHAR(128));
+SET TABLE player SOURCE 'player.csv;fs=,';
+```
+
+If the CSV only supplies initial data, create a regular table and import the rows in a separate setup step.
