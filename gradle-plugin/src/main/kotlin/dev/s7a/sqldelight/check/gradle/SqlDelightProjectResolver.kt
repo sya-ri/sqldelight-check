@@ -1,7 +1,6 @@
 package dev.s7a.sqldelight.check.gradle
 
 import app.cash.sqldelight.gradle.SqlDelightCompilationUnitImpl
-import app.cash.sqldelight.gradle.SqlDelightDatabasePropertiesImpl
 import app.cash.sqldelight.gradle.SqlDelightTask
 import dev.s7a.sqldelight.check.api.DatabaseContext
 import dev.s7a.sqldelight.check.api.SourceFile
@@ -16,7 +15,6 @@ import org.gradle.api.Project
 import org.gradle.api.artifacts.Configuration
 import org.gradle.api.artifacts.ModuleDependency
 import org.gradle.api.artifacts.component.ModuleComponentIdentifier
-import org.gradle.api.provider.Property
 
 private const val SQLDELIGHT_GROUP = "app.cash.sqldelight"
 private const val DIALECT_SUFFIX = "-dialect"
@@ -32,7 +30,7 @@ internal data class ResolvedSqlDelightInput(
 )
 
 /**
- * Reads SQLDelight's generated Gradle task model through the supported SQLDelight 2.x task API.
+ * Reads SQLDelight's generated Gradle task model through the SQLDelight task API.
  */
 internal class SqlDelightProjectResolver(
     private val project: Project,
@@ -53,9 +51,8 @@ internal class SqlDelightProjectResolver(
     }
 
     private fun resolveTask(task: SqlDelightTask): ResolvedSqlDelightInput {
-        val properties = task.properties.get()
-        val compilationUnit = task.compilationUnit(properties)
-        val databaseName = properties.className
+        val compilationUnit = task.compilationUnit.get()
+        val databaseName = task.options.get().className
         val dialectConfiguration = project.configurations.findByName("${databaseName}DialectClasspath")
         val dialect = resolveDialect(dialectConfiguration)
         val sourceFolders = resolveSourceFolders(compilationUnit)
@@ -121,11 +118,6 @@ internal class SqlDelightProjectResolver(
                 ?.takeIf { value -> value.isNotBlank() }
                 ?.let { value -> File(value).normalizedRealPath() }
 
-    private fun SqlDelightTask.compilationUnit(properties: SqlDelightDatabasePropertiesImpl): SqlDelightCompilationUnitImpl =
-        compilationUnit.valueOrNull()
-            ?: properties.compilationUnits.firstOrNull()
-            ?: error("SQLDelight database properties ${properties.javaClass.name} do not expose a compilation unit.")
-
     private fun resolveDialect(configuration: Configuration?): SqlDialect {
         val directDialect = configuration?.directModuleDependencies()?.firstOrNull()
         if (directDialect != null) {
@@ -186,9 +178,6 @@ private data class ResolvedSourceFolder(
     val file: File,
     val dependency: Boolean,
 )
-
-private fun <T : Any> Property<T>.valueOrNull(): T? =
-    if (isPresent) get() else null
 
 private fun Configuration.directModuleDependencies(): List<ModuleDependency> =
     dependencies

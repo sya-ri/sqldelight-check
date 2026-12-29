@@ -6,6 +6,7 @@ import org.gradle.api.Plugin
 import org.gradle.api.Project
 import org.gradle.api.artifacts.Configuration
 import org.gradle.api.artifacts.ModuleDependency
+import org.gradle.api.provider.ListProperty
 import org.gradle.language.base.plugins.LifecycleBasePlugin
 
 /**
@@ -149,13 +150,8 @@ public class SqlDelightCheckGradlePlugin : Plugin<Project> {
         val result = linkedMapOf<String, DatabaseDiscovery>()
 
         tasks.withType(SqlDelightTask::class.java).all { sqlDelightTask ->
-            val properties = runCatching { sqlDelightTask.properties.get() }.getOrNull() ?: return@all
-            val databaseName = properties.className
-
-            val compilationUnit =
-                runCatching {
-                    sqlDelightTask.compilationUnit.orNull ?: properties.compilationUnits.firstOrNull()
-                }.getOrNull() ?: return@all
+            val databaseName = sqlDelightTask.options.orNull?.className ?: return@all
+            val compilationUnit = sqlDelightTask.compilationUnit.orNull ?: return@all
 
             val sourceFolders =
                 compilationUnit.sourceFolders
@@ -180,7 +176,7 @@ public class SqlDelightCheckGradlePlugin : Plugin<Project> {
     }
 
     private fun Project.populateDatabaseSpecs(
-        listProperty: org.gradle.api.provider.ListProperty<SqlDelightDatabaseSpec>,
+        listProperty: ListProperty<SqlDelightDatabaseSpec>,
         databases: Map<String, DatabaseDiscovery>,
     ) {
         databases.forEach { (name, discovery) ->
@@ -198,9 +194,9 @@ public class SqlDelightCheckGradlePlugin : Plugin<Project> {
     }
 
     private fun Project.populateRuleConfigSpecs(
-        globalRuleSets: org.gradle.api.provider.ListProperty<RuleSetConfigSpec>,
-        globalRules: org.gradle.api.provider.ListProperty<RuleConfigSpec>,
-        databaseConfigs: org.gradle.api.provider.ListProperty<DatabaseConfigSpec>,
+        globalRuleSets: ListProperty<RuleSetConfigSpec>,
+        globalRules: ListProperty<RuleConfigSpec>,
+        databaseConfigs: ListProperty<DatabaseConfigSpec>,
         extension: SqlDelightCheckExtension,
     ) {
         extension.ruleSets.forEach { globalRuleSets.add(toRuleSetConfigSpec(it)) }
@@ -231,7 +227,7 @@ public class SqlDelightCheckGradlePlugin : Plugin<Project> {
     }
 
     private fun Project.populateReporterSpecs(
-        reporters: org.gradle.api.provider.ListProperty<SqlDelightReporterTaskSpec>,
+        reporters: ListProperty<SqlDelightReporterTaskSpec>,
         extension: SqlDelightCheckExtension,
     ) {
         extension.reports.forEach { reporter ->
