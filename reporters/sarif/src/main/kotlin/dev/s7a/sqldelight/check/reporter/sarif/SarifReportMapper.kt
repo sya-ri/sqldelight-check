@@ -5,6 +5,11 @@ import dev.s7a.sqldelight.check.api.Severity
 import dev.s7a.sqldelight.check.api.SourceRange
 import dev.s7a.sqldelight.check.reporter.api.Report
 
+private val reporterVersion =
+    checkNotNull(SarifReporterProvider::class.java.getResource("/META-INF/sqldelight-check-sarif.version"))
+        .readText()
+        .trim()
+
 internal fun Report.toSarifReport(): SarifReport =
     SarifReport(
         version = "2.1.0",
@@ -17,7 +22,7 @@ internal fun Report.toSarifReport(): SarifReport =
                             driver =
                                 SarifDriver(
                                     name = "sqldelight-check",
-                                    semanticVersion = "0.1.1",
+                                    semanticVersion = reporterVersion,
                                     rules =
                                         diagnostics
                                             .map { diagnostic -> diagnostic.sarifRuleId() }

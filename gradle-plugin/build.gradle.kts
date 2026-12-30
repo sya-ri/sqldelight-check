@@ -32,6 +32,7 @@ tasks.withType<Test>().configureEach {
     val verifySnapshots = providers.gradleProperty("sqldelightCheck.verifySnapshots").orElse("false")
     inputs.property("sqldelightCheck.verifySnapshots", verifySnapshots)
     systemProperty("sqldelightCheck.verifySnapshots", verifySnapshots.get())
+    systemProperty("sqldelightCheck.version", project.version.toString())
 }
 
 gradlePlugin {

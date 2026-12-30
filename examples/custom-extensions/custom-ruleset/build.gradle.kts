@@ -7,5 +7,5 @@ group = "com.example"
 version = "1.0.0"
 
 dependencies {
-    compileOnly("dev.s7a:sqldelight-check-rule-api:0.3.3")
+    compileOnly("dev.s7a:sqldelight-check-rule-api:0.3.4")
 }

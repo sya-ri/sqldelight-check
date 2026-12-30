@@ -15,7 +15,7 @@ Add this dependency to the provider library.
 
 ```kotlin
 dependencies {
-    compileOnly("dev.s7a:sqldelight-check-api:0.3.3")
+    compileOnly("dev.s7a:sqldelight-check-api:0.3.4")
 }
 ```
 

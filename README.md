@@ -14,7 +14,7 @@ Add the plugin to the `plugins` block in the `build.gradle.kts` of a module that
 
 ```kotlin
 plugins {
-    id("dev.s7a.sqldelight.check") version "0.3.3"
+    id("dev.s7a.sqldelight.check") version "0.3.4"
 }
 ```
 
