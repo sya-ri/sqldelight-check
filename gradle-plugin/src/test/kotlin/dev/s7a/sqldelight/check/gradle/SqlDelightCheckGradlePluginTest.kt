@@ -5,16 +5,16 @@ import java.nio.file.Path
 import java.util.jar.JarEntry
 import java.util.jar.JarOutputStream
 import javax.tools.ToolProvider
+import org.gradle.testkit.runner.BuildResult
+import org.gradle.testkit.runner.GradleRunner
+import org.gradle.testkit.runner.TaskOutcome.SUCCESS
+import org.gradle.testkit.runner.UnexpectedBuildFailure
 import kotlin.io.path.exists
 import kotlin.io.path.readText
 import kotlin.io.path.writeText
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
-import org.gradle.testkit.runner.BuildResult
-import org.gradle.testkit.runner.GradleRunner
-import org.gradle.testkit.runner.TaskOutcome.SUCCESS
-import org.gradle.testkit.runner.UnexpectedBuildFailure
 
 /**
  * Functional tests for applying the sqldelight-check Gradle plugin.
@@ -991,6 +991,148 @@ class SqlDelightCheckGradlePluginTest {
     }
 
     @Test
+    fun `fix task combines newlines spacing and configured indentation in one invocation`() {
+        val project =
+            testProject(
+                sqlDelightBuildScript(
+                    extraConfiguration =
+                        """
+                        sqldelightCheck {
+                            rules {
+                                rule("standard:source-indentation") {
+                                    options.put("indentSize", "2")
+                                }
+                            }
+                        }
+                        """.trimIndent(),
+                ),
+            )
+        val path = "src/main/sqldelight/com/example/Items.sq"
+        project.write(
+            path,
+            """
+            findItems:
+            SELECT DISTINCT id,name,
+            CASE WHEN enabled THEN 'yes'
+            ELSE 'no'
+            END AS state FROM items WHERE active = 1 AND (
+            price BETWEEN :low AND :high
+            OR price IS NULL
+                     )
+            ORDER BY name,
+            id;
+
+            saveAndRead {
+            INSERT INTO items (id,name,
+            price)
+            VALUES (
+            :id,COALESCE(
+            :name,
+            'unknown' ),
+            :price
+                    );
+            SELECT id
+            FROM items
+            WHERE id = :id;
+            }
+
+            readAll:
+            SELECT id
+            FROM items;
+            """.trimIndent().replace("}\n\nreadAll:", "}\n\t    readAll:"),
+        )
+
+        val expected =
+            """
+            findItems:
+            SELECT DISTINCT
+              id,
+              name,
+              CASE
+                WHEN enabled
+                THEN 'yes'
+                ELSE 'no'
+              END AS state
+            FROM items
+            WHERE active = 1
+              AND (
+                price BETWEEN :low AND :high
+                OR price IS NULL
+              )
+            ORDER BY
+              name,
+              id;
+
+            saveAndRead {
+              INSERT INTO items (
+                id,
+                name,
+                price)
+              VALUES (
+                :id,
+                COALESCE(
+                  :name,
+                  'unknown'),
+                :price
+              );
+              SELECT id
+              FROM items
+              WHERE id = :id;
+            }
+
+            readAll:
+            SELECT id
+            FROM items;
+            """.trimIndent() + "\n"
+
+        val window = "src/main/sqldelight/com/example/Window.sq"
+        val windowInput =
+            "totals:\r\n\r\nSELECT id, SUM(price) OVER (\r\n" +
+                "\tPARTITION BY active\r\n\r\nORDER BY name ASC, -- keep\r\nid  \r\n" +
+                "ROWS BETWEEN 1 PRECEDING AND CURRENT ROW\r\n) AS amount, name FROM items ORDER BY id;\r\n\r\n"
+        project.write(window, windowInput)
+        val expectedWindow =
+            """
+            totals:
+            SELECT
+              id,
+              SUM(price) OVER (
+                PARTITION BY active
+                ORDER BY
+                  name ASC, -- keep
+                  id ASC
+                ROWS BETWEEN 1 PRECEDING AND CURRENT ROW
+              ) AS amount,
+              name
+            FROM items
+            ORDER BY id;
+            """.trimIndent() + "\n"
+        val suppressed = "src/main/sqldelight/com/example/Suppressed.sq"
+        project.write(
+            suppressed,
+            "-- sqldelight-check-disable-file standard:source-indentation -- preserve alignment\n" +
+                "getNames:\nSELECT id,name,\n       price FROM items;\n",
+        )
+        val original = project.file(path).readText()
+        project.run("sqldelightCheck")
+        assertEquals(original, project.file(path).readText())
+        assertEquals(windowInput, project.file(window).readText())
+        val result = project.run("sqldelightFix")
+        assertEquals(SUCCESS, result.task(":sqldelightFix")?.outcome)
+        assertEquals(expected, project.file(path).readText())
+        assertEquals(expectedWindow, project.file(window).readText())
+        assertEquals(
+            "-- sqldelight-check-disable-file standard:source-indentation -- preserve alignment\n" +
+                "getNames:\nSELECT\nid,\nname,\n       price\nFROM items;\n",
+            project.file(suppressed).readText(),
+        )
+        val second = project.run("sqldelightFix", "--rerun-tasks")
+        assertEquals(false, second.output.contains("Applied sqldelight-check fixes"))
+        assertEquals(expected, project.file(path).readText())
+        assertEquals(expectedWindow, project.file(window).readText())
+    }
+
+    @Test
     fun `fix task applies safe fixes and reports remaining diagnostics`() {
         val project =
             testProject(
@@ -1070,6 +1212,27 @@ class SqlDelightCheckGradlePluginTest {
         assertEquals(SUCCESS, result.task(":sqldelightFix")?.outcome)
         assertEquals(content, project.file(path).readText())
         assertEquals(unsafeComparisonSpacingJsonReport(), project.file("build/reports/sqldelight-check/report.json").readText())
+    }
+
+    @Test
+    fun `fix task moves leading commas before comments while normalizing line endings`() {
+        val project =
+            testProject(
+                sqlDelightBuildScript(
+                    extraConfiguration = "sqldelightCheck { fix { unsafe.set(true) } }",
+                ),
+            )
+        val path = "src/main/sqldelight/com/example/Items.sq"
+        project.write(
+            path,
+            "listItems:\r\nSELECT\r\n  DISTINCT\r\n  id -- key\r\n  ,\r\n  name\r\n  , price\r\nFROM items;\r\n",
+        )
+
+        project.run("sqldelightFix")
+        val expected = "listItems:\nSELECT DISTINCT\n    id, -- key\n    name,\n    price\nFROM items;\n"
+        assertEquals(expected, project.file(path).readText())
+        project.run("sqldelightFix", "--rerun-tasks")
+        assertEquals(expected, project.file(path).readText())
     }
 
     @Test
