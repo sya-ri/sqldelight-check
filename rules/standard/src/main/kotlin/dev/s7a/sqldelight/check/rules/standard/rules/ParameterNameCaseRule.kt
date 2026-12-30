@@ -25,15 +25,15 @@ public class ParameterNameCaseRule : Rule {
         if (context.file.kind != SourceFileKind.Query) return
 
         val content = context.file.content
-        content.namedSqlDelightParameters().forEach { parameter ->
-            if (parameter.name.isLowerCamelIdentifier()) return@forEach
+        content.namedSqlDelightParameters().forEach { (val name, val nameStartOffset, val nameEndOffset) ->
+            if (name.isLowerCamelIdentifier()) return@forEach
 
             reporter.report(
                 RuleDiagnostic(
                     severity = defaultSeverity,
-                    message = "SQLDelight parameter ':${parameter.name}' should be lower camel case.",
+                    message = "SQLDelight parameter ':$name' should be lower camel case.",
                     file = context.file,
-                    range = content.rangeAtOffsets(parameter.nameStartOffset, parameter.nameEndOffset),
+                    range = content.rangeAtOffsets(nameStartOffset, nameEndOffset),
                     database = context.database,
                 ),
             )
@@ -49,11 +49,10 @@ private data class NamedSqlDelightParameter(
 
 private fun String.namedSqlDelightParameters(): Sequence<NamedSqlDelightParameter> =
     sequence {
-        sqlCharacters().forEach { character ->
-            if (character.value != ':') return@forEach
-            if (getOrNull(character.offset + 1) == ':') return@forEach
-            val start = character.offset + 1
-            val name = identifierTokenAt(start) ?: return@forEach
-            yield(NamedSqlDelightParameter(name = name.text, nameStartOffset = name.startOffset, nameEndOffset = name.endOffset))
+        sqlCharacters().forEach { (val offset, val value) ->
+            if (value != ':') return@forEach
+            if (getOrNull(offset + 1) == ':') return@forEach
+            (val text, val startOffset, val endOffset) = identifierTokenAt(offset + 1) ?: return@forEach
+            yield(NamedSqlDelightParameter(name = text, nameStartOffset = startOffset, nameEndOffset = endOffset))
         }
     }

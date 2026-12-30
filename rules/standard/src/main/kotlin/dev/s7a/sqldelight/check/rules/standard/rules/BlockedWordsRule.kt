@@ -41,10 +41,10 @@ public class BlockedWordsRule : Rule {
                 words.map { word -> word.lowercase() }.toSet()
             }
 
-        content.sqlTokens().forEach { token ->
-            val lookup = if (matchCase) token.text else token.text.lowercase()
+        content.sqlTokens().forEach { (val text, val startOffset, val endOffset) ->
+            val lookup = if (matchCase) text else text.lowercase()
             if (lookup !in blockedWords) return@forEach
-            reporter.reportBlockedWord(context, defaultSeverity, token.text, token.startOffset, token.endOffset)
+            reporter.reportBlockedWord(context, defaultSeverity, text, startOffset, endOffset)
         }
 
         if (!ignoreComments) {
@@ -62,8 +62,8 @@ private data class OffsetRange(
 
 private fun String.commentRanges(): Sequence<OffsetRange> =
     sequence {
-        lineComments().forEach { comment -> yield(OffsetRange(comment.startOffset, comment.endOffset)) }
-        blockComments().forEach { comment -> yield(OffsetRange(comment.startOffset, comment.endOffset)) }
+        lineComments().forEach { (val startOffset, val endOffset) -> yield(OffsetRange(startOffset, endOffset)) }
+        blockComments().forEach { (val startOffset, val endOffset) -> yield(OffsetRange(startOffset, endOffset)) }
     }
 
 private fun String.reportBlockedWordsInRange(

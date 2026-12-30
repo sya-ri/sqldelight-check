@@ -42,13 +42,13 @@ public class RequireWhereIndexFriendlyPredicateRule : Rule {
                     candidate.matches(context.database.dialect.sourcePatterns, SqlDialectSourcePatternRole.IndexUnfriendlyFunction)
                 }
                 .filter { candidate -> content.functionCallFeedsComparison(candidate) }
-                .forEach { function ->
+                .forEach { (val startOffset, val endOffset) ->
                     reporter.report(
                         RuleDiagnostic(
                             severity = defaultSeverity,
                             message = "Avoid wrapping WHERE columns in functions when an index-friendly predicate can be used.",
                             file = context.file,
-                            range = content.rangeAtOffsets(function.startOffset, function.endOffset),
+                            range = content.rangeAtOffsets(startOffset, endOffset),
                             database = context.database,
                         ),
                     )

@@ -58,14 +58,14 @@ private fun String.groupedStatementBlocks(): Sequence<GroupedStatementBlock> =
     sequence {
         sharedSqlDelightLabels()
             .filter { label -> label.grouped }
-            .forEach { label ->
-                val open = nextSqlCharacterAfter(label.endOffset) ?: return@forEach
+            .forEach { (val name, val startOffset, val endOffset) ->
+                val open = nextSqlCharacterAfter(endOffset) ?: return@forEach
                 val close = matchingClosingBraceOffset(open.offset) ?: return@forEach
                 yield(
                     GroupedStatementBlock(
-                        name = label.name,
-                        nameStartOffset = label.startOffset,
-                        nameEndOffset = label.endOffset,
+                        name = name,
+                        nameStartOffset = startOffset,
+                        nameEndOffset = endOffset,
                         bodyStartOffset = open.offset + 1,
                         bodyEndOffset = close,
                     ),
@@ -75,4 +75,4 @@ private fun String.groupedStatementBlocks(): Sequence<GroupedStatementBlock> =
 
 private fun String.statementCountIn(block: GroupedStatementBlock): Int =
     sqlCharacters()
-        .count { character -> character.offset in block.bodyStartOffset until block.bodyEndOffset && character.value == ';' }
+        .count { (val offset, val value) -> offset in block.bodyStartOffset until block.bodyEndOffset && value == ';' }

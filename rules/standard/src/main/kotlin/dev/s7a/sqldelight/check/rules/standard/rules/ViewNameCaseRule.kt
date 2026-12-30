@@ -22,14 +22,14 @@ public class ViewNameCaseRule : Rule {
         reporter: DiagnosticReporter,
     ) {
         val content = context.file.content
-        content.viewNameTokens().forEach { token ->
-            if (token.text.isSnakeCaseIdentifier()) return@forEach
+        content.viewNameTokens().forEach { (val text, val startOffset, val endOffset) ->
+            if (text.isSnakeCaseIdentifier()) return@forEach
             reporter.report(
                 RuleDiagnostic(
                     severity = defaultSeverity,
-                    message = "View name '${token.text}' should be snake case.",
+                    message = "View name '$text' should be snake case.",
                     file = context.file,
-                    range = content.rangeAtOffsets(token.startOffset, token.endOffset),
+                    range = content.rangeAtOffsets(startOffset, endOffset),
                     database = context.database,
                 ),
             )
@@ -40,7 +40,7 @@ public class ViewNameCaseRule : Rule {
 internal fun String.viewNameTokens(): Sequence<SqlToken> =
     sequence {
         val tokens = sqlTokens().toList()
-        tokens.windowed(size = 3).forEach { (create, view, name) ->
+        tokens.windowed(size = 3).forEach { [create, view, name] ->
             if (create.isTerm(SqlDialectSourceTerm.Create) && view.isTerm(SqlDialectSourceTerm.View)) {
                 yield(name)
             }

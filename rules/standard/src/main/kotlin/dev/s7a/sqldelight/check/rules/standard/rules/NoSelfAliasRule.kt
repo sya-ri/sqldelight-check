@@ -23,19 +23,19 @@ public class NoSelfAliasRule : Rule {
         context: RuleContext,
         reporter: DiagnosticReporter,
     ) {
-        context.file.content.tableReferences(context.database.dialect.sourcePatterns).forEach { reference ->
-            val tableName = reference.tableName ?: return@forEach
-            val alias = reference.alias ?: return@forEach
-            if (!tableName.equals(alias.text, ignoreCase = true)) return@forEach
+        context.file.content.tableReferences(context.database.dialect.sourcePatterns).forEach { (val tableName, val alias) ->
+            if (tableName == null) return@forEach
+            (val aliasText = text, val startOffset, val endOffset) = alias ?: return@forEach
+            if (!tableName.equals(aliasText, ignoreCase = true)) return@forEach
 
             reporter.report(
                 RuleDiagnostic(
                     severity = defaultSeverity,
                     message = "Table aliases should not repeat the table name.",
                     file = context.file,
-                    range = context.file.content.rangeAtOffsets(alias.startOffset, alias.endOffset),
+                    range = context.file.content.rangeAtOffsets(startOffset, endOffset),
                     database = context.database,
-                    fixes = listOf(context.file.content.deleteAliasFix(alias.startOffset, alias.endOffset, "Remove self alias")),
+                    fixes = listOf(context.file.content.deleteAliasFix(startOffset, endOffset, "Remove self alias")),
                 ),
             )
         }

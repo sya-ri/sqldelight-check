@@ -39,7 +39,7 @@ internal fun String.mappedTypeNames(sourcePatterns: SqlDialectSourcePatterns): S
     }
 
 internal fun List<MappedTypeName>.containsOffset(offset: Int): Boolean =
-    any { type -> offset in type.startOffset until type.endOffset }
+    any { (val startOffset, val endOffset) -> offset in startOffset until endOffset }
 
 internal fun List<MappedTypeName>.hasBindingStartAt(offset: Int): Boolean =
     any { type -> type.asOffset == offset }
@@ -48,8 +48,8 @@ internal fun List<MappedTypeName>.hasTypeOnSameLine(
     content: String,
     offset: Int,
 ): Boolean =
-    any { type ->
-        offset >= type.endOffset && content.lineStartOffset(type.startOffset) == content.lineStartOffset(offset)
+    any { (val startOffset, val endOffset) ->
+        offset >= endOffset && content.lineStartOffset(startOffset) == content.lineStartOffset(offset)
     }
 
 private fun String.mappedTypeEndOffset(startOffset: Int): Int {

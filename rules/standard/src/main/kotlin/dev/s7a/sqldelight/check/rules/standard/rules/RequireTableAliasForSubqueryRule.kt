@@ -24,16 +24,17 @@ public class RequireTableAliasForSubqueryRule : Rule {
         reporter: DiagnosticReporter,
     ) {
         val content = context.file.content
-        val structure = context.sourceStructure
-        structure.topLevelSubqueryTableReferences(content, context.database.dialect.sourcePatterns).forEach { reference ->
-            if (reference.alias != null) return@forEach
+        val references =
+            context.sourceStructure.topLevelSubqueryTableReferences(content, context.database.dialect.sourcePatterns)
+        references.forEach { (val block, val alias) ->
+            if (alias != null) return@forEach
 
             reporter.report(
                 RuleDiagnostic(
                     severity = defaultSeverity,
                     message = "FROM and JOIN subqueries should have a table alias.",
                     file = context.file,
-                    range = content.rangeAtOffsets(reference.block.startOffset, reference.block.endOffset),
+                    range = content.rangeAtOffsets(block.startOffset, block.endOffset),
                     database = context.database,
                 ),
             )

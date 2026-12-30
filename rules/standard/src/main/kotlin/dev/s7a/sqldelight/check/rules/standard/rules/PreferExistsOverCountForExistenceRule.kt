@@ -25,15 +25,15 @@ public class PreferExistsOverCountForExistenceRule : Rule {
         content
             .sqlTokens()
             .filter { token -> token.text.equals("count", ignoreCase = true) }
-            .forEach { token ->
-                if (!content.isCountStarCallFollowedByGreaterThanZero(token.endOffset)) return@forEach
+            .forEach { (val startOffset, val endOffset) ->
+                if (!content.isCountStarCallFollowedByGreaterThanZero(endOffset)) return@forEach
 
                 reporter.report(
                     RuleDiagnostic(
                         severity = defaultSeverity,
                         message = "Use EXISTS instead of COUNT(*) > 0 when only existence is needed.",
                         file = context.file,
-                        range = content.rangeAtOffsets(token.startOffset, token.endOffset),
+                        range = content.rangeAtOffsets(startOffset, endOffset),
                         database = context.database,
                     ),
                 )

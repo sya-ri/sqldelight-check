@@ -1,9 +1,10 @@
-@file:OptIn(dev.s7a.sqldelight.check.api.InternalSqldelightCheckApi::class)
+@file:OptIn(InternalSqldelightCheckApi::class)
 
 package dev.s7a.sqldelight.check.core
 
 import dev.s7a.sqldelight.check.api.DatabaseContext
 import dev.s7a.sqldelight.check.api.Diagnostic
+import dev.s7a.sqldelight.check.api.InternalSqldelightCheckApi
 import dev.s7a.sqldelight.check.api.QualifiedRuleId
 import dev.s7a.sqldelight.check.api.RuleId
 import dev.s7a.sqldelight.check.api.RuleSetId
@@ -58,7 +59,7 @@ internal class DisableDirectives private constructor(
         database: DatabaseContext,
     ): List<Diagnostic> =
         disableDirectives
-            .filter { directive -> directive.requiresReason && !directive.hasReason }
+            .filter { (val requiresReason, val hasReason) -> requiresReason && !hasReason }
             .map { directive ->
                 Diagnostic(
                     ruleId = ruleId,

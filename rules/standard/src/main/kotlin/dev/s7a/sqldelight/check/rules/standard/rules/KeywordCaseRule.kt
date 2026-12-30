@@ -30,13 +30,13 @@ public class KeywordCaseRule : Rule {
             .sqlTokens()
             .filter { token -> token.matches(context.database.dialect.sourcePatterns, SqlDialectSourcePatternRole.KeywordCaseTarget) }
             .filterNot { token -> token.text == token.text.uppercase() }
-            .forEach { token ->
-                val replacement = token.text.uppercase()
-                val range = content.rangeAtOffsets(token.startOffset, token.endOffset)
+            .forEach { (val text, val startOffset, val endOffset) ->
+                val replacement = text.uppercase()
+                val range = content.rangeAtOffsets(startOffset, endOffset)
                 reporter.report(
                     RuleDiagnostic(
                         severity = defaultSeverity,
-                        message = "SQL keyword '${token.text}' should be uppercase.",
+                        message = "SQL keyword '$text' should be uppercase.",
                         file = context.file,
                         range = range,
                         database = context.database,

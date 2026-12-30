@@ -29,13 +29,14 @@ public class NoDistinctParenthesesRule : Rule {
         val tokens = content.sqlTokens().toList()
         tokens.forEachIndexed { index, token ->
             if (!token.isTerm(SqlDialectSourceTerm.Select)) return@forEachIndexed
-            val distinct = tokens.getOrNull(index + 1)?.takeIf { it.isTerm(SqlDialectSourceTerm.Distinct) }
-                ?: return@forEachIndexed
-            val openOffset = content.nextNonHorizontalWhitespaceOffset(distinct.endOffset) ?: return@forEachIndexed
+            (val distinctStart = startOffset, val distinctEnd = endOffset) =
+                tokens.getOrNull(index + 1)?.takeIf { it.isTerm(SqlDialectSourceTerm.Distinct) }
+                    ?: return@forEachIndexed
+            val openOffset = content.nextNonHorizontalWhitespaceOffset(distinctEnd) ?: return@forEachIndexed
             if (content[openOffset] != '(') return@forEachIndexed
             val closeOffset = content.matchingParenthesisOffset(openOffset) ?: return@forEachIndexed
 
-            val range = content.rangeAtOffsets(distinct.startOffset, closeOffset + 1)
+            val range = content.rangeAtOffsets(distinctStart, closeOffset + 1)
             reporter.report(
                 RuleDiagnostic(
                     severity = defaultSeverity,
@@ -82,12 +83,12 @@ private fun String.matchingParenthesisOffset(openOffset: Int): Int? {
     var depth = 0
     sqlCharacters()
         .filter { character -> character.offset >= openOffset }
-        .forEach { character ->
-            when (character.value) {
+        .forEach { (val offset, val value) ->
+            when (value) {
                 '(' -> depth++
                 ')' -> {
                     depth--
-                    if (depth == 0) return character.offset
+                    if (depth == 0) return offset
                 }
             }
         }

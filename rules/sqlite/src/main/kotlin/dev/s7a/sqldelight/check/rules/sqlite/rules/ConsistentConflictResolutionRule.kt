@@ -2,6 +2,7 @@ package dev.s7a.sqldelight.check.rules.sqlite.rules
 
 import dev.s7a.sqldelight.check.rule.api.rangeAtOffsets
 import dev.s7a.sqldelight.check.rule.api.SqlToken
+import dev.s7a.sqldelight.check.rule.api.SqlTokenMatch
 import dev.s7a.sqldelight.check.dialects.sqlite.DoUpdateClause
 import dev.s7a.sqldelight.check.dialects.sqlite.InsertOrReplaceStatementStart
 import dev.s7a.sqldelight.check.dialects.sqlite.OnConflictClause
@@ -47,7 +48,7 @@ public class ConsistentConflictResolutionRule : Rule {
                 .flatMap { statement -> statement.conflictStyles(context.database.dialect.sourcePatterns) }
         if (conflictStyles.map { conflictStyle -> conflictStyle.kind }.toSet().size <= 1) return
 
-        conflictStyles.forEach { conflictStyle ->
+        conflictStyles.forEach { (val startToken, val endToken) ->
             reporter.report(
                 RuleDiagnostic(
                     severity = defaultSeverity,
@@ -56,8 +57,8 @@ public class ConsistentConflictResolutionRule : Rule {
                     file = context.file,
                     range =
                         content.rangeAtOffsets(
-                            conflictStyle.startToken.startOffset,
-                            conflictStyle.endToken.endOffset,
+                            startToken.startOffset,
+                            endToken.endOffset,
                         ),
                     database = context.database,
                 ),
@@ -91,7 +92,7 @@ private fun List<SqlToken>.conflictStyles(sourcePatterns: SqlDialectSourcePatter
         onConflictDoUpdate(sourcePatterns)?.let(::add)
     }
 
-private fun dev.s7a.sqldelight.check.rule.api.SqlTokenMatch.toConflictStyle(kind: ConflictStyleKind): ConflictStyle =
+private fun SqlTokenMatch.toConflictStyle(kind: ConflictStyleKind): ConflictStyle =
     ConflictStyle(
         kind = kind,
         startToken = startToken,

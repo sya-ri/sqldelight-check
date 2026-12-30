@@ -25,13 +25,13 @@ public class SpaceBeforeBlockCommentEndRule : Rule {
         reporter: DiagnosticReporter,
     ) {
         val content = context.file.content
-        content.blockComments().forEach { comment ->
-            if (comment.endOffset - 2 < comment.startOffset || !content.startsWith("*/", comment.endOffset - 2)) {
+        content.blockComments().forEach { (val startOffset, val endOffset) ->
+            if (endOffset - 2 < startOffset || !content.startsWith("*/", endOffset - 2)) {
                 return@forEach
             }
 
-            val markerStart = comment.endOffset - 2
-            if (markerStart <= comment.startOffset + 2) return@forEach
+            val markerStart = endOffset - 2
+            if (markerStart <= startOffset + 2) return@forEach
             val previous = content[markerStart - 1]
             if (previous == ' ' || previous == '\r' || previous == '\n' || previous == '*') return@forEach
 

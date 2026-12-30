@@ -71,11 +71,11 @@ private fun SqlSourceStructure.subqueryDepths(): Map<SqlSourceBlock, Int> {
         .sortedWith(compareBy({ it.tokenIndex }, { if (it.isClose) 0 else 1 }))
     val depths = HashMap<SqlSourceBlock, Int>(subqueryBlocks.size)
     var depth = 0
-    for (event in events) {
-        if (event.isClose) {
+    for ((val isClose, val block) in events) {
+        if (isClose) {
             depth--
         } else {
-            depths[event.block] = depth + 1
+            depths[block] = depth + 1
             depth++
         }
     }

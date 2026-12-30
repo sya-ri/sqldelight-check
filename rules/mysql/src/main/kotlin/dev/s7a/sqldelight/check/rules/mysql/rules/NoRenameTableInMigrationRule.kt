@@ -50,4 +50,4 @@ public class NoRenameTableInMigrationRule : Rule {
 }
 
 private fun List<SqlToken>.startsWithKeywords(vararg keywords: String): Boolean =
-    size >= keywords.size && keywords.withIndex().all { (index, keyword) -> this[index].isKeyword(keyword) }
+    size >= keywords.size && keywords.withIndex().all { [index, keyword] -> this[index].isKeyword(keyword) }

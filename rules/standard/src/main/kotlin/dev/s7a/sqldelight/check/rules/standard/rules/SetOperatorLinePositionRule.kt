@@ -29,19 +29,19 @@ public class SetOperatorLinePositionRule : Rule {
         content
             .sqlTokens()
             .filter { token -> token.matches(context.database.dialect.sourcePatterns, SqlDialectSourcePatternRole.SetOperator) }
-            .forEach { token ->
-                val line = lines.lastOrNull { candidate -> candidate.startOffset <= token.startOffset } ?: return@forEach
-                val prefix = content.substring(line.startOffset, token.startOffset)
+            .forEach { (val text, val startOffset, val endOffset) ->
+                val line = lines.lastOrNull { candidate -> candidate.startOffset <= startOffset } ?: return@forEach
+                val prefix = content.substring(line.startOffset, startOffset)
                 if (prefix.all { character -> character == ' ' || character == '\t' }) return@forEach
 
                 reporter.report(
                     RuleDiagnostic(
                         severity = defaultSeverity,
-                        message = "${token.text.uppercase()} should be at the start of its own line.",
+                        message = "${text.uppercase()} should be at the start of its own line.",
                         file = context.file,
-                        range = content.rangeAtOffsets(token.startOffset, token.endOffset),
+                        range = content.rangeAtOffsets(startOffset, endOffset),
                         database = context.database,
-                        fixes = listOf(content.startOwnLineFix(token.startOffset, "Move set operator to its own line")),
+                        fixes = listOf(content.startOwnLineFix(startOffset, "Move set operator to its own line")),
                     ),
                 )
             }

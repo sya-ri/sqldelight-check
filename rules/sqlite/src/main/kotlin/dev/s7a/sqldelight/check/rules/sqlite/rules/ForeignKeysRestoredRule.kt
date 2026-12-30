@@ -8,6 +8,7 @@ import dev.s7a.sqldelight.check.api.Severity
 import dev.s7a.sqldelight.check.dialects.sqlite.ForeignKeysOffValue
 import dev.s7a.sqldelight.check.dialects.sqlite.ForeignKeysOnValue
 import dev.s7a.sqldelight.check.dialects.sqlite.ForeignKeysPragmaStatementStart
+import dev.s7a.sqldelight.check.api.SqlDialectSourcePatternRole
 import dev.s7a.sqldelight.check.api.SqlDialectSourcePatterns
 import dev.s7a.sqldelight.check.api.SourceFileKind
 import dev.s7a.sqldelight.check.rule.api.DiagnosticReporter
@@ -47,8 +48,8 @@ public class ForeignKeysRestoredRule : Rule {
                 .flatMap { statement -> statement.foreignKeyPragmas(context.database.dialect.sourcePatterns) }
         val disabledPragma = pragmas.firstOrNull { pragma -> pragma.value == ForeignKeyPragmaValue.Off } ?: return
         val restoredLater =
-            pragmas.any { pragma ->
-                pragma.value == ForeignKeyPragmaValue.On && pragma.token.startOffset > disabledPragma.token.startOffset
+            pragmas.any { (val value, val token) ->
+                value == ForeignKeyPragmaValue.On && token.startOffset > disabledPragma.token.startOffset
             }
         if (restoredLater) return
 
@@ -83,7 +84,7 @@ private fun List<SqlToken>.foreignKeyPragmas(sourcePatterns: SqlDialectSourcePat
 
 private fun List<SqlToken>.foreignKeyPragma(
     sourcePatterns: SqlDialectSourcePatterns,
-    valueRole: dev.s7a.sqldelight.check.api.SqlDialectSourcePatternRole,
+    valueRole: SqlDialectSourcePatternRole,
     value: ForeignKeyPragmaValue,
 ): ForeignKeyPragma? {
     val match = findSourcePatternsInOrder(sourcePatterns, ForeignKeysPragmaStatementStart, valueRole) ?: return null

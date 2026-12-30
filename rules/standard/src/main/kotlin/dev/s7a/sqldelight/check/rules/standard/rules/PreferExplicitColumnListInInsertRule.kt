@@ -28,7 +28,7 @@ public class PreferExplicitColumnListInInsertRule : Rule {
             if (!token.isTerm(SqlDialectSourceTerm.Insert)) return@forEachIndexed
             val into = tokens.getOrNull(index + 1)?.takeIf { it.isTerm(SqlDialectSourceTerm.Into) } ?: return@forEachIndexed
             val table = tokens.getOrNull(index + 2) ?: return@forEachIndexed
-            val values =
+            (val valuesStart = startOffset, val valuesEnd = endOffset) =
                 tokens
                     .drop(index + 3)
                     .firstOrNull { candidate ->
@@ -38,7 +38,7 @@ public class PreferExplicitColumnListInInsertRule : Rule {
             val betweenTableAndValues =
                 content.sqlCharacters()
                     .dropWhile { character -> character.offset < table.endOffset }
-                    .takeWhile { character -> character.offset < values.startOffset }
+                    .takeWhile { character -> character.offset < valuesStart }
                     .toList()
             if (betweenTableAndValues.any { character -> character.value == '(' }) return@forEachIndexed
 
@@ -47,7 +47,7 @@ public class PreferExplicitColumnListInInsertRule : Rule {
                     severity = defaultSeverity,
                     message = "INSERT statements should include an explicit column list.",
                     file = context.file,
-                    range = content.rangeAtOffsets(into.startOffset, values.endOffset),
+                    range = content.rangeAtOffsets(into.startOffset, valuesEnd),
                     database = context.database,
                 ),
             )

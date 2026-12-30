@@ -30,13 +30,13 @@ public class NoRenameColumnInMigrationRule : Rule {
             .toList()
             .sqlStatements()
             .mapNotNull { statement -> statement.findAlterTableOperation("rename", "column") }
-            .forEach { match ->
+            .forEach { [rename, column] ->
                 reporter.report(
                     RuleDiagnostic(
                         severity = defaultSeverity,
                         message = "Avoid RENAME COLUMN in SQLDelight migrations because it can break live application compatibility.",
                         file = context.file,
-                        range = content.rangeAtOffsets(match.first.startOffset, match.second.endOffset),
+                        range = content.rangeAtOffsets(rename.startOffset, column.endOffset),
                         database = context.database,
                     ),
                 )
