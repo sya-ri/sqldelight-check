@@ -30,15 +30,15 @@ public class UniqueTableAliasesRule : Rule {
             .values
             .forEach { references ->
                 val seen = mutableSetOf<String>()
-                references.mapNotNull { reference -> reference.alias }.forEach { alias ->
-                    val normalized = alias.text.lowercase()
+                references.mapNotNull { reference -> reference.alias }.forEach { (val text, val startOffset, val endOffset) ->
+                    val normalized = text.lowercase()
                     if (seen.add(normalized)) return@forEach
                     reporter.report(
                         RuleDiagnostic(
                             severity = defaultSeverity,
                             message = "Table aliases should be unique within a statement.",
                             file = context.file,
-                            range = context.file.content.rangeAtOffsets(alias.startOffset, alias.endOffset),
+                            range = context.file.content.rangeAtOffsets(startOffset, endOffset),
                             database = context.database,
                         ),
                     )

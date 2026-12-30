@@ -112,11 +112,12 @@ public class SqlDialectSourcePatterns(
         public val SourceScannerDefault: SqlDialectSourcePatterns =
             SqlDialectSourcePatterns(
                 patterns =
-                    sourcePatterns(
-                        "ALTER",
-                        roles = setOf(StatementStart, SqlDelightStatementStart),
-                    ) +
-                        sourcePatterns(
+                    buildSet {
+                        this += sourcePatterns(
+                            "ALTER",
+                            roles = setOf(StatementStart, SqlDelightStatementStart),
+                        )
+                        this += sourcePatterns(
                             "CREATE",
                             "DELETE",
                             "INSERT",
@@ -124,19 +125,19 @@ public class SqlDialectSourcePatterns(
                             "UPDATE",
                             "WITH",
                             roles = setOf(StatementStart, SqlDelightStatementStart),
-                        ) +
-                        sourcePatterns(
+                        )
+                        this += sourcePatterns(
                             "DELETE",
                             "INSERT",
                             "SELECT",
                             "UPDATE",
                             roles = setOf(SqlDelightExecutableStatementStart),
-                        ) +
-                        sourcePatterns(
+                        )
+                        this += sourcePatterns(
                             "DROP",
                             roles = setOf(StatementStart, SqlDelightStatementStart),
-                        ) +
-                        sourcePatterns(
+                        )
+                        this += sourcePatterns(
                             "CREATE SELECT",
                             "CREATE WITH",
                             "INSERT SELECT",
@@ -146,55 +147,55 @@ public class SqlDialectSourcePatterns(
                             "WITH SELECT",
                             "WITH UPDATE",
                             roles = setOf(StatementContinuation),
-                        ) +
-                        sourcePatterns(
+                        )
+                        this += sourcePatterns(
                             "ALTER TABLE",
                             roles = setOf(AlterTableStatementStart),
-                        ) +
-                        sourcePatterns(
+                        )
+                        this += sourcePatterns(
                             "ADD COLUMN",
                             roles = setOf(ColumnAddOperation),
-                        ) +
-                        sourcePatterns(
+                        )
+                        this += sourcePatterns(
                             "ADD CONSTRAINT",
                             roles = setOf(ConstraintAddOperation),
-                        ) +
-                        sourcePatterns(
+                        )
+                        this += sourcePatterns(
                             "ALTER COLUMN",
                             roles = setOf(ColumnAlterOperation),
-                        ) +
-                        sourcePatterns(
+                        )
+                        this += sourcePatterns(
                             "SET NOT NULL",
                             roles = setOf(ColumnSetNotNullOperation),
-                        ) +
-                        sourcePatterns(
+                        )
+                        this += sourcePatterns(
                             "CREATE INDEX",
                             "CREATE UNIQUE INDEX",
                             roles = setOf(CreateIndexStatementStart),
-                        ) +
-                        sourcePatterns(
+                        )
+                        this += sourcePatterns(
                             "CREATE TABLE",
                             roles = setOf(CreateTableStatementStart),
-                        ) +
-                        sourcePatterns(
+                        )
+                        this += sourcePatterns(
                             "BEGIN",
                             "START TRANSACTION",
                             roles = setOf(TransactionStartStatement),
-                        ) +
-                        sourcePatterns(
+                        )
+                        this += sourcePatterns(
                             "COMMIT",
                             "END",
                             roles = setOf(TransactionEndStatement),
-                        ) +
-                        sourcePatterns(
+                        )
+                        this += sourcePatterns(
                             "PRIMARY KEY",
                             roles = setOf(PrimaryKeyConstraint),
-                        ) +
-                        sourcePatterns(
+                        )
+                        this += sourcePatterns(
                             "DEFAULT",
                             roles = setOf(DefaultValueClause),
-                        ) +
-                        sourcePatterns(
+                        )
+                        this += sourcePatterns(
                             "CASE",
                             "CAST",
                             "COALESCE",
@@ -210,8 +211,8 @@ public class SqlDialectSourcePatterns(
                             "TRUE",
                             "WHEN",
                             roles = setOf(AliasBoundary),
-                        ) +
-                        sourcePatterns(
+                        )
+                        this += sourcePatterns(
                             "CROSS",
                             "EXCEPT",
                             "FULL",
@@ -231,8 +232,8 @@ public class SqlDialectSourcePatterns(
                             "USING",
                             "WHERE",
                             roles = setOf(TableReferenceBoundary),
-                        ) +
-                        sourcePatterns(
+                        )
+                        this += sourcePatterns(
                             "CROSS",
                             "FULL",
                             "INNER",
@@ -242,8 +243,8 @@ public class SqlDialectSourcePatterns(
                             "OUTER",
                             "RIGHT",
                             roles = setOf(JoinModifier),
-                        ) +
-                        sourcePatterns(
+                        )
+                        this += sourcePatterns(
                             "BY",
                             "CROSS JOIN",
                             "EXCEPT",
@@ -274,14 +275,14 @@ public class SqlDialectSourcePatterns(
                             "WHERE",
                             "WINDOW",
                             roles = setOf(ClauseBoundary),
-                        ) +
-                        sourcePatterns(
+                        )
+                        this += sourcePatterns(
                             "WHERE",
                             "HAVING",
                             "ON",
                             roles = setOf(PredicateStart),
-                        ) +
-                        sourcePatterns(
+                        )
+                        this += sourcePatterns(
                             "FROM",
                             "GROUP BY",
                             "HAVING",
@@ -290,8 +291,8 @@ public class SqlDialectSourcePatterns(
                             "ORDER BY",
                             "WHERE",
                             roles = setOf(MajorClauseStart),
-                        ) +
-                        sourcePatterns(
+                        )
+                        this += sourcePatterns(
                             "EXCEPT",
                             "FETCH",
                             "GROUP",
@@ -306,8 +307,8 @@ public class SqlDialectSourcePatterns(
                             "WHERE",
                             "WINDOW",
                             roles = setOf(PredicateBoundary),
-                        ) +
-                        sourcePatterns(
+                        )
+                        this += sourcePatterns(
                             "CROSS JOIN",
                             "EXCEPT",
                             "FETCH",
@@ -330,19 +331,19 @@ public class SqlDialectSourcePatterns(
                             "WHERE",
                             "WINDOW",
                             roles = setOf(JoinConditionBoundary),
-                        ) +
-                        sourcePatterns(
+                        )
+                        this += sourcePatterns(
                             "AND",
                             "OR",
                             roles = setOf(BooleanOperator),
-                        ) +
-                        sourcePatterns(
+                        )
+                        this += sourcePatterns(
                             "EXCEPT",
                             "INTERSECT",
                             "UNION",
                             roles = setOf(SetOperator),
-                        ) +
-                        sourcePatterns(
+                        )
+                        this += sourcePatterns(
                             "CHECK",
                             "COLLATE",
                             "CONSTRAINT",
@@ -354,16 +355,16 @@ public class SqlDialectSourcePatterns(
                             "REFERENCES",
                             "UNIQUE",
                             roles = setOf(ColumnConstraintStart),
-                        ) +
-                        sourcePatterns(
+                        )
+                        this += sourcePatterns(
                             "CHECK",
                             "CONSTRAINT",
                             "FOREIGN KEY",
                             "PRIMARY KEY",
                             "UNIQUE",
                             roles = setOf(TableConstraintStart),
-                        ) +
-                        sourcePatterns(
+                        )
+                        this += sourcePatterns(
                             "EXCEPT",
                             "HAVING",
                             "INTERSECT",
@@ -375,8 +376,8 @@ public class SqlDialectSourcePatterns(
                             "WHERE",
                             "WINDOW",
                             roles = setOf(GroupByBoundary),
-                        ) +
-                        sourcePatterns(
+                        )
+                        this += sourcePatterns(
                             "EXCEPT",
                             "FETCH",
                             "INTERSECT",
@@ -385,8 +386,8 @@ public class SqlDialectSourcePatterns(
                             "UNION",
                             "WHERE",
                             roles = setOf(OrderByBoundary),
-                        ) +
-                        sourcePatterns(
+                        )
+                        this += sourcePatterns(
                             "ADD",
                             "ALTER",
                             "AND",
@@ -441,8 +442,8 @@ public class SqlDialectSourcePatterns(
                             "WHEN",
                             "WHERE",
                             roles = setOf(KeywordCaseTarget),
-                        ) +
-                        sourcePatterns(
+                        )
+                        this += sourcePatterns(
                             "ABS",
                             "AVG",
                             "COALESCE",
@@ -473,13 +474,13 @@ public class SqlDialectSourcePatterns(
                             "TYPEOF",
                             "UPPER",
                             roles = setOf(CommonFunctionName),
-                        ) +
-                        sourcePatterns(
+                        )
+                        this += sourcePatterns(
                             "IFNULL",
                             "NVL",
                             roles = setOf(CoalesceAlternativeFunction),
-                        ) +
-                        sourcePatterns(
+                        )
+                        this += sourcePatterns(
                             "COALESCE",
                             "DATE",
                             "IFNULL",
@@ -489,8 +490,8 @@ public class SqlDialectSourcePatterns(
                             "TRIM",
                             "UPPER",
                             roles = setOf(IndexUnfriendlyFunction),
-                        ) +
-                        sourcePatterns(
+                        )
+                        this += sourcePatterns(
                             "BIGINT",
                             "BLOB",
                             "BOOL",
@@ -509,8 +510,8 @@ public class SqlDialectSourcePatterns(
                             "TIMESTAMP",
                             "VARCHAR",
                             roles = setOf(DataTypeName),
-                        ) +
-                        sourcePatterns(
+                        )
+                        this += sourcePatterns(
                             "ANY",
                             "BLOB",
                             "BOOLEAN",
@@ -530,12 +531,12 @@ public class SqlDialectSourcePatterns(
                             "TIMESTAMP",
                             "VARCHAR",
                             roles = setOf(SqlDelightMappableStorageTypeName),
-                        ) +
-                        sourcePatterns(
+                        )
+                        this += sourcePatterns(
                             "SELECT",
                             roles = setOf(SelectListStart),
-                        ) +
-                        sourcePatterns(
+                        )
+                        this += sourcePatterns(
                             "AND",
                             "ELSE",
                             "OR",
@@ -546,8 +547,8 @@ public class SqlDialectSourcePatterns(
                             "THEN",
                             "WHEN",
                             roles = setOf(ExpressionContinuation),
-                        ) +
-                        sourcePatterns(
+                        )
+                        this += sourcePatterns(
                             "OR",
                             "ORDER",
                             "ORDER BY",
@@ -556,7 +557,8 @@ public class SqlDialectSourcePatterns(
                             "RANGE",
                             "ROWS",
                             roles = setOf(ParenthesizedExpressionContinuation),
-                        ),
+                        )
+                    },
             )
 
     }

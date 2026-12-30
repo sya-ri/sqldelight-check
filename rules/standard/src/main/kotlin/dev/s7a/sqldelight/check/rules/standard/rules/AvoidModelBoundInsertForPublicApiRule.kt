@@ -30,19 +30,19 @@ public class AvoidModelBoundInsertForPublicApiRule : Rule {
         tokens.forEachIndexed { index, token ->
             if (!token.isTerm(SqlDialectSourceTerm.Insert)) return@forEachIndexed
             val into = tokens.getOrNull(index + 1)?.takeIf { it.isTerm(SqlDialectSourceTerm.Into) } ?: return@forEachIndexed
-            tokens.getOrNull(index + 2) ?: return@forEachIndexed
+            if (index + 2 >= tokens.size) return@forEachIndexed
             val values =
                 tokens.firstTermAfter(index + 3, content.statementEndAfter(token.startOffset), SqlDialectSourceTerm.Values)
                     ?: return@forEachIndexed
-            val parameter = content.nextSqlCharacterAfter(values.endOffset) ?: return@forEachIndexed
-            if (parameter.value != '?') return@forEachIndexed
+            (val offset, val value) = content.nextSqlCharacterAfter(values.endOffset) ?: return@forEachIndexed
+            if (value != '?') return@forEachIndexed
 
             reporter.report(
                 RuleDiagnostic(
                     severity = defaultSeverity,
                     message = "Prefer an explicit INSERT column list and named values over model-bound VALUES ?.",
                     file = context.file,
-                    range = content.rangeAtOffsets(into.startOffset, parameter.offset + 1),
+                    range = content.rangeAtOffsets(into.startOffset, offset + 1),
                     database = context.database,
                 ),
             )

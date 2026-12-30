@@ -40,7 +40,7 @@ public class PreferImportedMappedTypeRule : Rule {
                 .groupBy { type -> type.outerName }
 
         val candidates =
-            mappedTypes.mapNotNull { (qualifiedName, occurrences) ->
+            mappedTypes.mapNotNull { [qualifiedName, occurrences] ->
                 val simpleName = qualifiedName.substringAfterLast('.')
                 val packageName = qualifiedName.substringBeforeLast('.', missingDelimiterValue = "")
                 if (qualifiedName in importedNames) return@mapNotNull null
@@ -56,11 +56,11 @@ public class PreferImportedMappedTypeRule : Rule {
 
         val edits =
             listOf(content.importEdit(imports, candidates.map { candidate -> candidate.qualifiedName })) +
-                candidates.flatMap { candidate ->
-                    candidate.occurrences.map { occurrence ->
+                candidates.flatMap { (val occurrences, val simpleName) ->
+                    occurrences.map { occurrence ->
                         TextEdit(
                             range = content.rangeAtOffsets(occurrence.startOffset, occurrence.outerEndOffset),
-                            replacement = candidate.simpleName,
+                            replacement = simpleName,
                         )
                     }
                 }

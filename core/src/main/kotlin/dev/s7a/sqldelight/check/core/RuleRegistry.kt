@@ -71,11 +71,11 @@ private fun validateRuleSetProviders(providers: List<RuleSetProvider>) {
 
     val duplicateRuleIds =
         ruleIds
-            .map { (ruleSetId, ruleId) -> ruleSetId.value to QualifiedRuleId(ruleSetId, ruleId).value }
-            .groupBy { (_, ruleId) -> ruleId }
+            .map { [ruleSetId, ruleId] -> ruleSetId.value to QualifiedRuleId(ruleSetId, ruleId).value }
+            .groupBy { [_, ruleId] -> ruleId }
             .filterValues { matches -> matches.size > 1 }
-            .mapValues { (_, matches) ->
-                matches.map { (ruleSetId, _) -> ruleSetId }.distinct().sorted()
+            .mapValues { [_, matches] ->
+                matches.map { [ruleSetId, _] -> ruleSetId }.distinct().sorted()
             }
             .toSortedMap()
     require(duplicateRuleIds.isEmpty()) {
@@ -83,7 +83,7 @@ private fun validateRuleSetProviders(providers: List<RuleSetProvider>) {
             .entries
             .joinToString(
                 prefix = "Duplicate sqldelight-check rule ID(s): ",
-            ) { (ruleId, ruleSetIds) ->
+            ) { [ruleId, ruleSetIds] ->
                 "$ruleId in ${ruleSetIds.joinToString()}"
             }
     }

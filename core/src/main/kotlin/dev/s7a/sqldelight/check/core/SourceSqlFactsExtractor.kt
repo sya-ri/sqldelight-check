@@ -34,8 +34,8 @@ internal object SourceSqlFactsExtractor {
         phaseTrace: ((AnalysisPhase, Long) -> Unit)? = null,
     ): SqlFacts {
         val content = file.content
-        val scanner = measurePhase(phaseTrace, AnalysisPhase.Tokenization) { SqlSourceScanner(content) }
-        if (scanner.sqlTokens().isEmpty()) return SqlFacts()
+        val scanner = measurePhase(phaseTrace, AnalysisPhase.Tokenization) { scanSqlSource(content) }
+        if (scanner.tokens.isEmpty()) return SqlFacts()
 
         val statements =
             measurePhase(phaseTrace, AnalysisPhase.FactExtraction) {
@@ -291,11 +291,10 @@ internal object SourceSqlFactsExtractor {
     }
 
     private fun SqlSourceScanner.tokensIn(range: OffsetRange): List<SqlToken> {
-        val allTokens = sqlTokens()
-        val low = allTokens.binarySearchFirstAtLeast(range.startOffset) { it.startOffset }
+        val low = tokens.binarySearchFirstAtLeast(range.startOffset) { it.startOffset }
         var high = low
-        while (high < allTokens.size && allTokens[high].startOffset < range.endOffset) high++
-        return allTokens.subList(low, high)
+        while (high < tokens.size && tokens[high].startOffset < range.endOffset) high++
+        return tokens.subList(low, high)
     }
 
     private fun String.trimmedRange(
@@ -308,41 +307,8 @@ internal object SourceSqlFactsExtractor {
         while (end > start && this[end - 1].isWhitespace()) end--
         return if (start < end) OffsetRange(start, end) else null
     }
-}
 
-private data class OffsetRange(
-    val startOffset: Int,
-    val endOffset: Int,
-)
-
-private data class SqlToken(
-    val text: String,
-    val startOffset: Int,
-    val endOffset: Int,
-) {
-    val normalizedText: String = text.lowercase()
-}
-
-private fun SqlDialectSourcePatterns.matches(
-    role: SqlDialectSourcePatternRole,
-    token: SqlToken,
-): Boolean =
-    matches(role, listOf(token.normalizedText))
-
-private data class SqlCharacter(
-    val value: Char,
-    val offset: Int,
-)
-
-private class SqlSourceScanner(val content: String) {
-    val characters: List<SqlCharacter>
-    private val tokens: List<SqlToken>
-    private val parenthesisDepths: IntArray
-    private val matchingClosingParentheses: Map<Int, Int>
-    private val lineStarts: IntArray
-    val semicolonOffsets: IntArray
-
-    init {
+    private fun scanSqlSource(content: String): SqlSourceScanner {
         val characterList = ArrayList<SqlCharacter>()
         val tokenList = ArrayList<SqlToken>()
         val depths = IntArray(content.length + 1)
@@ -351,10 +317,10 @@ private class SqlSourceScanner(val content: String) {
         val lineStartList = ArrayList<Int>()
         lineStartList.add(0)
         val semicolonList = ArrayList<Int>()
-        var parenDepth = 0
         var index = 0
 
         while (index < content.length) {
+            val parenDepth = openParenOffsets.size
             val ch = content[index]
             val quoteEnd = content.sqlQuotedEndAt(index)
             when {
@@ -388,11 +354,11 @@ private class SqlSourceScanner(val content: String) {
                     }
                 }
                 quoteEnd != null -> {
-                    while (index < quoteEnd) {
-                        depths[index] = parenDepth
-                        if (content[index] == '\n') lineStartList.add(index + 1)
-                        index++
+                    for (offset in index until quoteEnd) {
+                        depths[offset] = parenDepth
+                        if (content[offset] == '\n') lineStartList.add(offset + 1)
                     }
+                    index = quoteEnd
                 }
                 ch.isIdentifierStart() -> {
                     val start = index
@@ -409,13 +375,11 @@ private class SqlSourceScanner(val content: String) {
                 ch == '(' -> {
                     depths[index] = parenDepth
                     openParenOffsets.addLast(index)
-                    parenDepth++
                     characterList.add(SqlCharacter('(', index))
                     index++
                 }
                 ch == ')' -> {
                     depths[index] = parenDepth
-                    if (parenDepth > 0) parenDepth--
                     if (openParenOffsets.isNotEmpty()) closingParenMap[openParenOffsets.removeLast()] = index
                     characterList.add(SqlCharacter(')', index))
                     index++
@@ -439,18 +403,53 @@ private class SqlSourceScanner(val content: String) {
                 }
             }
         }
-        depths[content.length] = parenDepth
+        depths[content.length] = openParenOffsets.size
 
-        characters = characterList
-        tokens = tokenList
-        parenthesisDepths = depths
-        matchingClosingParentheses = closingParenMap
-        lineStarts = lineStartList.toIntArray()
-        semicolonOffsets = semicolonList.toIntArray()
+        return SqlSourceScanner(
+            content = content,
+            characters = characterList,
+            tokens = tokenList,
+            parenthesisDepths = depths,
+            matchingClosingParentheses = closingParenMap,
+            lineStarts = lineStartList.toIntArray(),
+            semicolonOffsets = semicolonList.toIntArray(),
+        )
     }
+}
 
-    fun sqlTokens(): List<SqlToken> = tokens
+private data class OffsetRange(
+    val startOffset: Int,
+    val endOffset: Int,
+)
 
+private data class SqlToken(
+    val text: String,
+    val startOffset: Int,
+    val endOffset: Int,
+) {
+    val normalizedText: String = text.lowercase()
+}
+
+private fun SqlDialectSourcePatterns.matches(
+    role: SqlDialectSourcePatternRole,
+    token: SqlToken,
+): Boolean =
+    matches(role, listOf(token.normalizedText))
+
+private data class SqlCharacter(
+    val value: Char,
+    val offset: Int,
+)
+
+private class SqlSourceScanner(
+    val content: String,
+    val characters: List<SqlCharacter>,
+    val tokens: List<SqlToken>,
+    private val parenthesisDepths: IntArray,
+    private val matchingClosingParentheses: Map<Int, Int>,
+    private val lineStarts: IntArray,
+    val semicolonOffsets: IntArray,
+) {
     fun parenthesisDepthAt(offset: Int): Int = parenthesisDepths[offset.coerceIn(0, content.length)]
 
     fun nextSqlCharacterAfter(offset: Int): SqlCharacter? {

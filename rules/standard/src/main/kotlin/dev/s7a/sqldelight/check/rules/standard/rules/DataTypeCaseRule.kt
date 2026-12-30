@@ -30,10 +30,12 @@ public class DataTypeCaseRule : Rule {
         val tokens = content.sqlTokens().toList()
         tokens
             .withIndex()
-            .filter { (_, token) -> token.matches(context.database.dialect.sourcePatterns, SqlDialectSourcePatternRole.DataTypeName) }
-            .filterNot { (index, token) -> token.isSqlDelightColumnAdapterType(tokens, index, content) }
-            .filterNot { (_, token) -> token.text == token.text.uppercase() }
-            .forEach { (_, token) ->
+            .filter { [_, token] ->
+                token.matches(context.database.dialect.sourcePatterns, SqlDialectSourcePatternRole.DataTypeName)
+            }
+            .filterNot { [index, token] -> token.isSqlDelightColumnAdapterType(tokens, index, content) }
+            .filterNot { [_, token] -> token.text == token.text.uppercase() }
+            .forEach { [_, token] ->
                 val range = content.rangeAtOffsets(token.startOffset, token.endOffset)
                 reporter.report(
                     RuleDiagnostic(

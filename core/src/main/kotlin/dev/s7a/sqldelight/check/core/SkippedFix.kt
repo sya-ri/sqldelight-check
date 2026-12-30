@@ -34,7 +34,7 @@ public class SkippedFix(
 
     override fun hashCode(): Int {
         var result = ruleId.hashCode()
-        result = 31 * result + (file?.hashCode() ?: 0)
+        result = 31 * result + file.hashCode()
         result = 31 * result + title.hashCode()
         result = 31 * result + reason.hashCode()
         return result

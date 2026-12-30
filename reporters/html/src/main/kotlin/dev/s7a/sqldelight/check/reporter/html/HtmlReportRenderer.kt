@@ -266,12 +266,12 @@ private fun String.applyTextEdits(edits: List<TextEdit>): String? {
                 add(OffsetEdit(start = start, end = end, replacement = edit.replacement))
             }
         }.sortedBy { edit -> edit.start }
-    if (offsetEdits.zipWithNext().any { (left, right) -> right.start < left.end }) return null
+    if (offsetEdits.zipWithNext().any { [left, right] -> right.start < left.end }) return null
 
     val builder = StringBuilder(this)
     offsetEdits
         .asReversed()
-        .forEach { edit -> builder.replace(edit.start, edit.end, edit.replacement) }
+        .forEach { (val start, val end, val replacement) -> builder.replace(start, end, replacement) }
     return builder.toString()
 }
 

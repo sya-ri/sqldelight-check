@@ -33,8 +33,8 @@ public class SqlTableReferenceFacts(
 
     override fun hashCode(): Int {
         var result = range.hashCode()
-        result = 31 * result + (name?.hashCode() ?: 0)
-        result = 31 * result + (alias?.hashCode() ?: 0)
+        result = 31 * result + name.hashCode()
+        result = 31 * result + alias.hashCode()
         result = 31 * result + subquery.hashCode()
         return result
     }

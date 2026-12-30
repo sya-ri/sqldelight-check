@@ -16,10 +16,11 @@ import dev.s7a.sqldelight.check.api.withoutExpressions
 public val SQLiteDialectSourcePatterns: SqlDialectSourcePatterns =
     SqlDialectSourcePatterns(
         patterns =
-            SqlDialectSourcePatterns.SourceScannerDefault.patterns
-                .withoutExpressions("FULL", "RIGHT")
-                .withoutExpressions("FULL [OUTER] JOIN", "RIGHT [OUTER] JOIN") +
-                sourcePatterns(
+            buildSet {
+                this += SqlDialectSourcePatterns.SourceScannerDefault.patterns
+                    .withoutExpressions("FULL", "RIGHT")
+                    .withoutExpressions("FULL [OUTER] JOIN", "RIGHT [OUTER] JOIN")
+                this += sourcePatterns(
                     "ANALYZE",
                     "ATTACH",
                     "BEGIN",
@@ -35,17 +36,17 @@ public val SQLiteDialectSourcePatterns: SqlDialectSourcePatterns =
                     "SAVEPOINT",
                     "VACUUM",
                     roles = setOf(StatementStart, SqlDelightStatementStart),
-                ) +
-                sourcePatterns("REPLACE", roles = setOf(SqlDelightExecutableStatementStart)) +
-                sourcePatterns("REPLACE INTO", roles = setOf(ReplaceIntoStatementStart)) +
-                sourcePatterns("INSERT REPLACE", "WITH REPLACE", roles = setOf(StatementContinuation)) +
-                sourcePatterns("INSERT OR REPLACE", roles = setOf(InsertOrReplaceStatementStart)) +
-                sourcePatterns("ON CONFLICT", roles = setOf(OnConflictClause)) +
-                sourcePatterns("DO UPDATE", roles = setOf(DoUpdateClause)) +
-                sourcePatterns("PRAGMA FOREIGN_KEYS", roles = setOf(ForeignKeysPragmaStatementStart)) +
-                sourcePatterns("OFF", roles = setOf(ForeignKeysOffValue)) +
-                sourcePatterns("ON", roles = setOf(ForeignKeysOnValue)) +
-                sourcePatterns(
+                )
+                this += sourcePatterns("REPLACE", roles = setOf(SqlDelightExecutableStatementStart))
+                this += sourcePatterns("REPLACE INTO", roles = setOf(ReplaceIntoStatementStart))
+                this += sourcePatterns("INSERT REPLACE", "WITH REPLACE", roles = setOf(StatementContinuation))
+                this += sourcePatterns("INSERT OR REPLACE", roles = setOf(InsertOrReplaceStatementStart))
+                this += sourcePatterns("ON CONFLICT", roles = setOf(OnConflictClause))
+                this += sourcePatterns("DO UPDATE", roles = setOf(DoUpdateClause))
+                this += sourcePatterns("PRAGMA FOREIGN_KEYS", roles = setOf(ForeignKeysPragmaStatementStart))
+                this += sourcePatterns("OFF", roles = setOf(ForeignKeysOffValue))
+                this += sourcePatterns("ON", roles = setOf(ForeignKeysOnValue))
+                this += sourcePatterns(
                     "CONFLICT",
                     "DO",
                     "EXCLUDED",
@@ -54,15 +55,16 @@ public val SQLiteDialectSourcePatterns: SqlDialectSourcePatterns =
                     "REPLACE",
                     "ROLLBACK",
                     roles = setOf(KeywordCaseTarget),
-                ) +
-                sourcePatterns(
+                )
+                this += sourcePatterns(
                     "ALTER COLUMN",
                     "ADD CONSTRAINT",
                     "DROP CONSTRAINT",
                     roles = setOf(ComplexAlterTableOperation),
-                ) +
-                sourcePatterns("AUTOINCREMENT", roles = setOf(AutoincrementKeyword)) +
-                sourcePatterns("BIGINT", "INT", "LONG", roles = setOf(NonIntegerRowidPrimaryKeyType)) +
-                sourcePatterns("WITHOUT ROWID", roles = setOf(WithoutRowidClause)) +
-                sourcePatterns("FTS5", "JSON", roles = setOf(DataTypeName)),
+                )
+                this += sourcePatterns("AUTOINCREMENT", roles = setOf(AutoincrementKeyword))
+                this += sourcePatterns("BIGINT", "INT", "LONG", roles = setOf(NonIntegerRowidPrimaryKeyType))
+                this += sourcePatterns("WITHOUT ROWID", roles = setOf(WithoutRowidClause))
+                this += sourcePatterns("FTS5", "JSON", roles = setOf(DataTypeName))
+            },
     )

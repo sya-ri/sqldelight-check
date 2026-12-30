@@ -29,22 +29,22 @@ public class PreferCoalesceRule : Rule {
         content
             .sqlTokens()
             .filter { token -> token.matches(context.database.dialect.sourcePatterns, SqlDialectSourcePatternRole.CoalesceAlternativeFunction) }
-            .forEach { token ->
-                val parenthesisOffset = content.nextNonHorizontalWhitespaceOffset(token.endOffset) ?: return@forEach
+            .forEach { (val text, val startOffset, val endOffset) ->
+                val parenthesisOffset = content.nextNonHorizontalWhitespaceOffset(endOffset) ?: return@forEach
                 if (content[parenthesisOffset] != '(') return@forEach
 
-                val range = content.rangeAtOffsets(token.startOffset, token.endOffset)
+                val range = content.rangeAtOffsets(startOffset, endOffset)
                 reporter.report(
                     RuleDiagnostic(
                         severity = defaultSeverity,
-                        message = "Use COALESCE instead of ${token.text.uppercase()}.",
+                        message = "Use COALESCE instead of ${text.uppercase()}.",
                         file = context.file,
                         range = range,
                         database = context.database,
                         fixes =
                             listOf(
                                 Fix(
-                                    title = "Replace ${token.text.uppercase()} with COALESCE",
+                                    title = "Replace ${text.uppercase()} with COALESCE",
                                     safety = FixSafety.Unsafe,
                                     edits = listOf(TextEdit(range = range, replacement = "COALESCE")),
                                 ),

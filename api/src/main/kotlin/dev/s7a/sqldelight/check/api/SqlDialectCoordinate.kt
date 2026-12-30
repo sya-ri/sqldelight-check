@@ -27,7 +27,7 @@ public class SqlDialectCoordinate(
     override fun hashCode(): Int {
         var result = group.hashCode()
         result = 31 * result + module.hashCode()
-        result = 31 * result + (version?.hashCode() ?: 0)
+        result = 31 * result + version.hashCode()
         return result
     }
 

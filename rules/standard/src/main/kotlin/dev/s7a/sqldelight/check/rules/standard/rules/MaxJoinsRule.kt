@@ -45,13 +45,13 @@ public class MaxJoinsRule : Rule {
                     }
             if (joins.size <= max) return@forEachIndexed
 
-            val firstExcessJoin = joins[max]
+            (val startOffset, val endOffset) = joins[max]
             reporter.report(
                 RuleDiagnostic(
                     severity = defaultSeverity,
                     message = "Statement has more than $max JOIN clauses.",
                     file = context.file,
-                    range = content.rangeAtOffsets(firstExcessJoin.startOffset, firstExcessJoin.endOffset),
+                    range = content.rangeAtOffsets(startOffset, endOffset),
                     database = context.database,
                 ),
             )

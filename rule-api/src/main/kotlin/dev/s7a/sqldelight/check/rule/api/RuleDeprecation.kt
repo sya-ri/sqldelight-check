@@ -23,7 +23,7 @@ public class RuleDeprecation(
 
     override fun hashCode(): Int {
         var result = message.hashCode()
-        result = 31 * result + (replacement?.hashCode() ?: 0)
+        result = 31 * result + replacement.hashCode()
         return result
     }
 

@@ -25,9 +25,9 @@ public class SpaceAfterBlockCommentStartRule : Rule {
         reporter: DiagnosticReporter,
     ) {
         val content = context.file.content
-        content.blockComments().forEach { comment ->
-            val markerEnd = comment.startOffset + 2
-            if (markerEnd >= comment.endOffset) return@forEach
+        content.blockComments().forEach { (val startOffset, val endOffset) ->
+            val markerEnd = startOffset + 2
+            if (markerEnd >= endOffset) return@forEach
             val next = content[markerEnd]
             if (next == ' ' || next == '\r' || next == '\n' || next == '*' || next == '+') return@forEach
 

@@ -54,9 +54,9 @@ private fun String.deleteElseNullFix(
     nullEndOffset: Int,
 ) = linesWithRanges()
     .lineContaining(elseStartOffset)
-    ?.takeIf { line ->
-        substring(line.startOffset, elseStartOffset).isBlank() &&
-            substring(nullEndOffset, line.endOffset).isBlank()
+    ?.takeIf { (val startOffset, val endOffset) ->
+        substring(startOffset, elseStartOffset).isBlank() &&
+            substring(nullEndOffset, endOffset).isBlank()
     }
-    ?.let { line -> deleteTokenFix(line.startOffset, line.newlineEndOffset, "Remove ELSE NULL") }
+    ?.let { (val startOffset, val newlineEndOffset) -> deleteTokenFix(startOffset, newlineEndOffset, "Remove ELSE NULL") }
     ?: deleteTokenFix(elseStartOffset, nullEndOffset, "Remove ELSE NULL")

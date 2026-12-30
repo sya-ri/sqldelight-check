@@ -28,12 +28,13 @@ public class GroupedStatementHasSinglePurposeRule : Rule {
 
         val content = context.file.content
         val parenthesisDepths = content.computeParenthesisDepths()
-        content.groupedStatementRanges(parenthesisDepths).forEach { group ->
+        val groups = content.groupedStatementRanges(parenthesisDepths)
+        groups.forEach { (val nameStartOffset, val nameEndOffset, val bodyStartOffset, val bodyEndOffset, val bodyDepth) ->
             val verbs =
                 content
                     .sqlTokens()
-                    .filter { token -> token.startOffset in group.bodyStartOffset until group.bodyEndOffset }
-                    .filter { token -> parenthesisDepths[token.startOffset] == group.bodyDepth }
+                    .filter { token -> token.startOffset in bodyStartOffset until bodyEndOffset }
+                    .filter { token -> parenthesisDepths[token.startOffset] == bodyDepth }
                     .filter { token ->
                         token.matches(
                             context.database.dialect.sourcePatterns,
@@ -49,7 +50,7 @@ public class GroupedStatementHasSinglePurposeRule : Rule {
                     severity = defaultSeverity,
                     message = "Grouped SQLDelight statements should not mix read and write statements.",
                     file = context.file,
-                    range = content.rangeAtOffsets(group.nameStartOffset, group.nameEndOffset),
+                    range = content.rangeAtOffsets(nameStartOffset, nameEndOffset),
                     database = context.database,
                 ),
             )
@@ -71,14 +72,15 @@ private fun String.groupedStatementRanges(parenthesisDepths: IntArray): Sequence
     sequence {
         linesWithRanges().forEach { line ->
             val first = line.firstNonWhitespaceOffset ?: return@forEach
-            val name = identifierTokenAt(first) ?: return@forEach
-            val openOffset = nextNonHorizontalWhitespaceOffset(name.endOffset) ?: return@forEach
+            (val nameStartOffset = startOffset, val nameEndOffset = endOffset) =
+                identifierTokenAt(first) ?: return@forEach
+            val openOffset = nextNonHorizontalWhitespaceOffset(nameEndOffset) ?: return@forEach
             if (getOrNull(openOffset) != '{') return@forEach
             val closeOffset = matchingClosingBraceOffset(openOffset) ?: return@forEach
             yield(
                 GroupedStatementRange(
-                    nameStartOffset = name.startOffset,
-                    nameEndOffset = name.endOffset,
+                    nameStartOffset = nameStartOffset,
+                    nameEndOffset = nameEndOffset,
                     bodyStartOffset = openOffset + 1,
                     bodyEndOffset = closeOffset,
                     bodyDepth = parenthesisDepths[openOffset],

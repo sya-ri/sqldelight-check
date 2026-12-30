@@ -31,13 +31,13 @@ public class NoRenameTableInMigrationRule : Rule {
             .toList()
             .sqlStatements()
             .mapNotNull { statement -> statement.findRenameTableOperation() }
-            .forEach { match ->
+            .forEach { [rename, to] ->
                 reporter.report(
                     RuleDiagnostic(
                         severity = defaultSeverity,
                         message = "Avoid table renames in SQLDelight migrations because they can break live application compatibility.",
                         file = context.file,
-                        range = content.rangeAtOffsets(match.first.startOffset, match.second.endOffset),
+                        range = content.rangeAtOffsets(rename.startOffset, to.endOffset),
                         database = context.database,
                     ),
                 )

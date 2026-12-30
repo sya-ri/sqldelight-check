@@ -26,17 +26,17 @@ public class NoUnusedJoinRule : Rule {
     ) {
         val content = context.file.content
         content.tableReferences(context.database.dialect.sourcePatterns)
-            .filter { reference -> reference.depth == 0 && reference.introducedBy == TableReferenceIntroducer.Join }
-            .forEach { reference ->
-                val qualifier = reference.alias?.text ?: reference.tableName ?: return@forEach
-                if (content.hasQualifiedReferenceAfter(qualifier, reference.sourceEndOffset)) return@forEach
+            .filter { (val depth, val introducedBy) -> depth == 0 && introducedBy == TableReferenceIntroducer.Join }
+            .forEach { (val tableName, val alias, val sourceStartOffset, val sourceEndOffset) ->
+                val qualifier = alias?.text ?: tableName ?: return@forEach
+                if (content.hasQualifiedReferenceAfter(qualifier, sourceEndOffset)) return@forEach
 
                 reporter.report(
                     RuleDiagnostic(
                         severity = defaultSeverity,
                         message = "JOIN source '$qualifier' is not referenced by later qualified column reads.",
                         file = context.file,
-                        range = content.rangeAtOffsets(reference.sourceStartOffset, reference.sourceEndOffset),
+                        range = content.rangeAtOffsets(sourceStartOffset, sourceEndOffset),
                         database = context.database,
                     ),
                 )

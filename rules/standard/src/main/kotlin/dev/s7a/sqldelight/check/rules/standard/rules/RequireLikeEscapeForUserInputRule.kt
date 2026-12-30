@@ -62,11 +62,11 @@ private fun String.hasNamedParameterBetween(
     endOffset: Int,
 ): Boolean =
     sqlCharacters()
-        .any { character ->
-            character.offset in startOffset until endOffset &&
-                character.value == ':' &&
-                getOrNull(character.offset + 1) != ':' &&
-                getOrNull(character.offset + 1).isLikeParameterNameStart()
+        .any { (val offset, val value) ->
+            offset in startOffset until endOffset &&
+                value == ':' &&
+                getOrNull(offset + 1) != ':' &&
+                getOrNull(offset + 1).isLikeParameterNameStart()
         }
 
 private fun Char?.isLikeParameterNameStart(): Boolean = this == '_' || this?.isLetter() == true

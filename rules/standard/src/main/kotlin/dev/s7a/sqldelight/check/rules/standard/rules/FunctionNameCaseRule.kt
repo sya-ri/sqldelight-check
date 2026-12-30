@@ -31,12 +31,12 @@ public class FunctionNameCaseRule : Rule {
             .filter { token -> token.matches(context.database.dialect.sourcePatterns, SqlDialectSourcePatternRole.CommonFunctionName) }
             .filter { token -> content.nextNonHorizontalWhitespace(token.endOffset) == '(' }
             .filterNot { token -> token.text == token.text.uppercase() }
-            .forEach { token ->
-                val range = content.rangeAtOffsets(token.startOffset, token.endOffset)
+            .forEach { (val text, val startOffset, val endOffset) ->
+                val range = content.rangeAtOffsets(startOffset, endOffset)
                 reporter.report(
                     RuleDiagnostic(
                         severity = defaultSeverity,
-                        message = "SQL function '${token.text}' should be uppercase.",
+                        message = "SQL function '$text' should be uppercase.",
                         file = context.file,
                         range = range,
                         database = context.database,
@@ -45,7 +45,7 @@ public class FunctionNameCaseRule : Rule {
                                 Fix(
                                     title = "Uppercase function name",
                                     safety = FixSafety.Unsafe,
-                                    edits = listOf(TextEdit(range = range, replacement = token.text.uppercase())),
+                                    edits = listOf(TextEdit(range = range, replacement = text.uppercase())),
                                 ),
                             ),
                     ),

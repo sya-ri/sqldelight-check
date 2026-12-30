@@ -24,16 +24,17 @@ public class NoCompositePrimaryKeyRule : Rule {
         val content = context.file.content
         val tokens = content.sqlTokens().toList()
         val parenthesisDepths = content.computeParenthesisDepths()
-        content.createTableBodies(tokens, parenthesisDepths).forEach { body ->
-            content.commaSeparatedClauseItems(body.openOffset + 1, body.closeOffset, body.itemDepth, parenthesisDepths)
-                .mapNotNull { item -> content.compositePrimaryKeyToken(item, body.itemDepth, parenthesisDepths) }
-                .forEach { primary ->
+        val bodies = content.createTableBodies(tokens, parenthesisDepths)
+        bodies.forEach { (val openOffset, val closeOffset, val itemDepth) ->
+            content.commaSeparatedClauseItems(openOffset + 1, closeOffset, itemDepth, parenthesisDepths)
+                .mapNotNull { item -> content.compositePrimaryKeyToken(item, itemDepth, parenthesisDepths) }
+                .forEach { (val startOffset, val endOffset) ->
                     reporter.report(
                         RuleDiagnostic(
                             severity = defaultSeverity,
                             message = "Avoid composite primary keys and use a single-column primary key.",
                             file = context.file,
-                            range = content.rangeAtOffsets(primary.startOffset, primary.endOffset),
+                            range = content.rangeAtOffsets(startOffset, endOffset),
                             database = context.database,
                         ),
                     )
@@ -56,7 +57,7 @@ private fun String.compositePrimaryKeyToken(
     val primary =
         itemTokens
             .zipWithNext()
-            .firstOrNull { (left, right) ->
+            .firstOrNull { [left, right] ->
                 left.isTerm(SqlDialectSourceTerm.Primary) && right.normalizedText == "key"
             }
             ?.first
@@ -66,8 +67,8 @@ private fun String.compositePrimaryKeyToken(
         sqlCharacters()
             .dropWhile { character -> character.offset < key.endOffset }
             .takeWhile { character -> character.offset < item.endOffset }
-            .firstOrNull {
-                it.value == '(' && parenthesisDepths[it.offset] == itemDepth
+            .firstOrNull { (val offset, val value) ->
+                value == '(' && parenthesisDepths[offset] == itemDepth
             }
             ?: return null
     val close = matchingClosingParenthesisOffset(open.offset)?.takeIf { it <= item.endOffset } ?: return null
@@ -76,6 +77,6 @@ private fun String.compositePrimaryKeyToken(
         sqlCharacters()
             .dropWhile { character -> character.offset <= open.offset }
             .takeWhile { character -> character.offset < close }
-            .any { character -> character.value == ',' && parenthesisDepths[character.offset] == columnDepth }
+            .any { (val offset, val value) -> value == ',' && parenthesisDepths[offset] == columnDepth }
     return if (hasMultipleColumns) primary else null
 }
