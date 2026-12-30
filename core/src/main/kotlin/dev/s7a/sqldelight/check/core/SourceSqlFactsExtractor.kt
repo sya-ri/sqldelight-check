@@ -96,25 +96,25 @@ internal object SourceSqlFactsExtractor {
         statementTokens: List<SqlToken>,
         sourcePatterns: SqlDialectSourcePatterns,
     ): SqlSelectFacts? {
-        val selectToken =
+        (val startOffset, val endOffset) =
             if (leading.isKeyword("select")) {
                 leading
             } else {
                 statementTokens.firstOrNull { token -> token.isKeyword("select") && parenthesisDepthAt(token.startOffset) == 0 }
                     ?: return null
             }
-        val selectDepth = parenthesisDepthAt(selectToken.startOffset)
+        val selectDepth = parenthesisDepthAt(startOffset)
         val fromToken =
             statementTokens.firstOrNull { token ->
-                token.startOffset > selectToken.endOffset &&
+                token.startOffset > endOffset &&
                     token.startOffset < range.endOffset &&
                     token.isKeyword("from") &&
                     parenthesisDepthAt(token.startOffset) == selectDepth
             } ?: return null
 
-        val columns = resultColumns(selectToken.endOffset, fromToken.startOffset, selectDepth, sourcePatterns)
+        val columns = resultColumns(endOffset, fromToken.startOffset, selectDepth, sourcePatterns)
         return SqlSelectFacts(
-            selectListRange = sourceRange(selectToken.startOffset, fromToken.startOffset),
+            selectListRange = sourceRange(startOffset, fromToken.startOffset),
             resultColumns = columns,
         )
     }
@@ -248,7 +248,7 @@ internal object SourceSqlFactsExtractor {
     ): List<SqlQualifiedReferenceFacts> =
         statementTokens
             .zipWithNext()
-            .mapNotNull { (left, right) ->
+            .mapNotNull { [left, right] ->
                 if (left.startOffset !in range.startOffset..<range.endOffset) return@mapNotNull null
                 if (right.endOffset !in range.startOffset..range.endOffset) return@mapNotNull null
                 val dot = nextSqlCharacterAfter(left.endOffset)
@@ -279,11 +279,11 @@ internal object SourceSqlFactsExtractor {
         var start = startOffset
         val startIndex = characters.binarySearchFirstAtLeast(startOffset) { it.offset }
         for (index in startIndex until characters.size) {
-            val character = characters[index]
-            if (character.offset >= endOffset) break
-            if (character.value == ',' && parenthesisDepthAt(character.offset) == depth) {
-                content.trimmedRange(start, character.offset)?.let(ranges::add)
-                start = character.offset + 1
+            (val offset, val value) = characters[index]
+            if (offset >= endOffset) break
+            if (value == ',' && parenthesisDepthAt(offset) == depth) {
+                content.trimmedRange(start, offset)?.let(ranges::add)
+                start = offset + 1
             }
         }
         content.trimmedRange(start, endOffset)?.let(ranges::add)

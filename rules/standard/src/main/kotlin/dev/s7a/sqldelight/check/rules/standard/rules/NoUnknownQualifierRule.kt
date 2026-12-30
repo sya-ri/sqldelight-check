@@ -44,7 +44,7 @@ public class NoUnknownQualifierRule : Rule {
                 .filterNot { reference ->
                     val start = reference.range.start.toOffsetIn(content)
                     val end = reference.range.end.toOffsetIn(content)
-                    if (tableRanges.any { (ts, te) -> start >= ts && end <= te }) return@filterNot true
+                    if (tableRanges.any { [ts, te] -> start >= ts && end <= te }) return@filterNot true
 
                     // An inner FROM is only visible inside its own subquery.
                     subqueries.any { block ->

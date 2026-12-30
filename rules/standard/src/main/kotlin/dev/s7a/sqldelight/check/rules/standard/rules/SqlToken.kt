@@ -64,7 +64,7 @@ internal fun List<SqlToken>.containsTermPair(
 ): Boolean =
     asSequence()
         .zipWithNext()
-        .any { (left, right) -> left.isTerm(first) && right.isTerm(second) }
+        .any { [left, right] -> left.isTerm(first) && right.isTerm(second) }
 
 internal fun List<SqlToken>.firstTermAfter(
     startIndex: Int,

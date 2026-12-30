@@ -8,12 +8,21 @@
   from the task options and the local source folders from the compilation unit.
 - Fixed SARIF reports that always identified the tool as version 0.1.1. The driver now reports the version of the
   sqldelight-check reporter that produced the file.
+- Restored the outer indentation after nested queries, `CASE` expressions and statement groups. A single
+  `sqldelightFix` run now recalculates indentation after moving a select target or splitting a predicate.
+- Kept fixes for `ORDER BY` inside their window expression so they preserve the result alias.
+
+### Added
+
+- Rule authors can use `String.sqlQuotedEndAt` to skip quoted SQL text, including bracketed identifiers and
+  dollar-quoted strings.
 
 ### Changed
 
 - Updated the SQLDelight dependency to 2.4.1. Gradle integration tests also cover 2.0.0, 2.0.2, 2.1.0, 2.2.1, 2.3.1,
   2.3.2 and 2.4.0.
 - Updated the examples to Kotlin 2.5.0 and SQLDelight 2.4.1.
+- Indexed SQL patterns by their first required term and reused line offsets when applying fixes.
 
 ## v0.3.3
 

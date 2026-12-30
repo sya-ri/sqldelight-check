@@ -144,16 +144,17 @@ public abstract class SqlDelightCheckTask : AbstractSqlDelightCheckBaseTask() {
         var result = runAnalysis(config, trace, ruleRegistry, analysisInputs)
 
         if (applyFixes.get()) {
-            val fixResult = applyDiagnosticFixes(result.diagnostics, analysisInputs, config, ruleRegistry, trace)
-            if (fixResult.changedFiles > 0) {
-                logger.lifecycle("Applied sqldelight-check fixes to {} file(s).", fixResult.changedFiles)
+            (val changedFiles, val skippedReasons) =
+                applyDiagnosticFixes(result.diagnostics, analysisInputs, config, ruleRegistry, trace)
+            if (changedFiles > 0) {
+                logger.lifecycle("Applied sqldelight-check fixes to {} file(s).", changedFiles)
                 // Re-read file contents after fixes and re-analyze.
                 val refreshedInputs = buildAnalysisInputs(dialectRegistry)
                 result = runAnalysis(config, trace, ruleRegistry, refreshedInputs)
             }
-            if (fixResult.skippedReasons.isNotEmpty()) {
+            if (skippedReasons.isNotEmpty()) {
                 val skippedSummary =
-                    fixResult.skippedReasons.entries.joinToString(", ") { (reason, count) ->
+                    skippedReasons.entries.joinToString(", ") { [reason, count] ->
                         "${reason.logLabel()}=$count"
                     }
                 logger.lifecycle("Skipped sqldelight-check fixes: {}.", skippedSummary)
@@ -235,23 +236,23 @@ public abstract class SqlDelightCheckTask : AbstractSqlDelightCheckBaseTask() {
         if (!logLevel.logsRules) return
         val hitRuleIdsByFile = diagnosticRuleHitsByFile(diagnostics)
 
-        traces.forEach { trace ->
-            logger.lifecycle("sqldelight-check [{}] {} rules ({}):", trace.databaseName, trace.filePath, trace.ruleIds.size)
-            if (trace.ruleIds.isEmpty()) {
-                logger.lifecycle("sqldelight-check [{}]   - (none)", trace.databaseName)
+        traces.forEach { (val databaseName, val filePath, val ruleIds) ->
+            logger.lifecycle("sqldelight-check [{}] {} rules ({}):", databaseName, filePath, ruleIds.size)
+            if (ruleIds.isEmpty()) {
+                logger.lifecycle("sqldelight-check [{}]   - (none)", databaseName)
                 return@forEach
             }
 
             val hitRuleIds =
                 hitRuleIdsByFile[
                     FileRuleKey(
-                        databaseName = trace.databaseName,
-                        filePath = trace.filePath,
+                        databaseName = databaseName,
+                        filePath = filePath,
                     ),
                 ].orEmpty()
-            trace.ruleIds.forEach { ruleId ->
+            ruleIds.forEach { ruleId ->
                 val marker = if (ruleId.value in hitRuleIds) "x" else " "
-                logger.lifecycle("sqldelight-check [{}] - [{}] {}", trace.databaseName, marker, ruleId.value)
+                logger.lifecycle("sqldelight-check [{}] - [{}] {}", databaseName, marker, ruleId.value)
             }
         }
     }
@@ -267,7 +268,7 @@ public abstract class SqlDelightCheckTask : AbstractSqlDelightCheckBaseTask() {
                     .thenBy { entry -> entry.key.databaseName }
                     .thenBy { entry -> entry.key.ruleId.value },
             )
-            .forEach { (key, timing) ->
+            .forEach { [key, timing] ->
                 logger.lifecycle(
                     "sqldelight-check performance rule [{}] {} invocations={} total={} avg={} max={}",
                     key.databaseName,
@@ -287,7 +288,7 @@ public abstract class SqlDelightCheckTask : AbstractSqlDelightCheckBaseTask() {
                         .thenBy { entry -> entry.key.databaseName }
                         .thenBy { entry -> entry.key.phase.name },
                 )
-                .forEach { (key, timing) ->
+                .forEach { [key, timing] ->
                     logger.lifecycle(
                         "sqldelight-check performance phase [{}] {} invocations={} total={} avg={} max={}",
                         key.databaseName,
@@ -317,7 +318,7 @@ public abstract class SqlDelightCheckTask : AbstractSqlDelightCheckBaseTask() {
         diagnostics
             .filter { it.fixes.isNotEmpty() }
             .groupBy { it.file?.path }
-            .forEach { (path, fileDiagnostics) ->
+            .forEach { [path, fileDiagnostics] ->
                 if (path == null) return@forEach
                 val original = originals[path]?.content ?: return@forEach
                 val result = applier.apply(original, fileDiagnostics, config.allowUnsafeFixes)
@@ -643,7 +644,7 @@ internal fun diagnosticRuleHitsByFile(diagnostics: List<Diagnostic>): Map<FileRu
                 filePath = diagnostic.file!!.path,
             )
         }
-        .mapValues { (_, fileDiagnostics) ->
+        .mapValues { [_, fileDiagnostics] ->
             fileDiagnostics.mapTo(linkedSetOf()) { diagnostic -> diagnostic.ruleId.value }
         }
 

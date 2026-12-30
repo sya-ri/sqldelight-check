@@ -76,13 +76,13 @@ private fun String.tableReferencesAfterKeyword(
     var segmentStart = startOffset
     sqlCharacters(startOffset)
         .takeWhile { character -> character.offset < boundaryOffset }
-        .forEach { character ->
-            if (parenthesisDepths[character.offset] != depth) return@forEach
-            if (character.value != ',' && character.value != ')') return@forEach
-            tableReferenceInSegment(tokens, segmentStart, character.offset, depth, statementStart, introducedBy, parenthesisDepths)
+        .forEach { (val offset, val value) ->
+            if (parenthesisDepths[offset] != depth) return@forEach
+            if (value != ',' && value != ')') return@forEach
+            tableReferenceInSegment(tokens, segmentStart, offset, depth, statementStart, introducedBy, parenthesisDepths)
                 ?.let(references::add)
-            if (character.value == ')') return references
-            segmentStart = character.offset + 1
+            if (value == ')') return references
+            segmentStart = offset + 1
         }
     tableReferenceInSegment(tokens, segmentStart, boundaryOffset, depth, statementStart, introducedBy, parenthesisDepths)?.let(references::add)
     return references
@@ -125,12 +125,12 @@ private fun String.tableReferenceInSegment(
     }
 
     val segmentTokens =
-        tokens.filter { token ->
-            token.startOffset >= startOffset &&
-                token.endOffset <= endOffset &&
-                parenthesisDepths[token.startOffset] == depth
+        tokens.filter { (val tokenStart = startOffset, val tokenEnd = endOffset) ->
+            tokenStart >= startOffset &&
+                tokenEnd <= endOffset &&
+                parenthesisDepths[tokenStart] == depth
         }
-    val firstToken = segmentTokens.firstOrNull() ?: return null
+    (val sourceStart = startOffset, val sourceEnd = endOffset) = segmentTokens.firstOrNull() ?: return null
 
     val sourceTokens = qualifiedIdentifierTokens(segmentTokens)
     val tableName = sourceTokens.last().text
@@ -139,8 +139,8 @@ private fun String.tableReferenceInSegment(
         statementStartOffset = statementStart,
         depth = depth,
         introducedBy = introducedBy,
-        sourceStartOffset = firstToken.startOffset,
-        sourceEndOffset = firstToken.endOffset,
+        sourceStartOffset = sourceStart,
+        sourceEndOffset = sourceEnd,
         tableName = tableName,
         alias = alias?.token,
         aliasUsesAs = alias?.usesAs == true,
@@ -173,10 +173,10 @@ private fun aliasAfterSource(
     parenthesisDepths: IntArray,
 ): AliasToken? {
     val aliasTokens =
-        tokens.filter { token ->
-            token.startOffset >= startOffset &&
-                token.endOffset <= endOffset &&
-                parenthesisDepths[token.startOffset] == depth
+        tokens.filter { (val tokenStart = startOffset, val tokenEnd = endOffset) ->
+            tokenStart >= startOffset &&
+                tokenEnd <= endOffset &&
+                parenthesisDepths[tokenStart] == depth
         }
     if (aliasTokens.isEmpty()) return null
     val first = aliasTokens.first()

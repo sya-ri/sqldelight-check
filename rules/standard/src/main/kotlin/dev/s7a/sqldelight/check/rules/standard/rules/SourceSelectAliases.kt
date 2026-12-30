@@ -16,14 +16,14 @@ internal data class ResultColumnAlias(
 internal fun RuleContext.resultColumnAliases(): List<ResultColumnAlias> = buildList {
     for ((val select, val targets) in sourceSelectClauseTargets()) {
         for (target in targets) {
-            val alias = target.aliasIn(file.content, database.dialect.sourcePatterns) ?: continue
+            (val token, val usesAs) = target.aliasIn(file.content, database.dialect.sourcePatterns) ?: continue
             add(
                 ResultColumnAlias(
                     selectStartOffset = select.startOffset,
                     targetStartOffset = target.startOffset,
                     targetEndOffset = target.endOffset,
-                    token = alias.token,
-                    usesAs = alias.usesAs,
+                    token = token,
+                    usesAs = usesAs,
                 ),
             )
         }

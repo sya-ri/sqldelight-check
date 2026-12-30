@@ -25,19 +25,19 @@ public class NoUnusedCteRule : Rule {
         reporter: DiagnosticReporter,
     ) {
         val content = context.file.content
-        content.cteBlocks().forEach { block ->
-            block.ctes.forEach { cte ->
+        content.cteBlocks().forEach { (val ctes, val blockEnd = endOffset) ->
+            ctes.forEach { (val name, val startOffset, val endOffset) ->
                 val used =
-                    content.sqlTokens(cte.endOffset)
-                        .takeWhile { it.startOffset < block.endOffset }
-                        .any { it.text.equals(cte.name, ignoreCase = true) }
+                    content.sqlTokens(endOffset)
+                        .takeWhile { it.startOffset < blockEnd }
+                        .any { it.text.equals(name, ignoreCase = true) }
                 if (used) return@forEach
                 reporter.report(
                     RuleDiagnostic(
                         severity = defaultSeverity,
-                        message = "CTE '${cte.name}' is not referenced by the main query.",
+                        message = "CTE '$name' is not referenced by the main query.",
                         file = context.file,
-                        range = content.rangeAtOffsets(cte.startOffset, cte.endOffset),
+                        range = content.rangeAtOffsets(startOffset, endOffset),
                         database = context.database,
                     ),
                 )
@@ -72,19 +72,19 @@ private fun String.cteBlockAfter(
     val ctes = mutableListOf<CteDefinition>()
     var index = tokens.indexOf(withToken) + 1
     while (index < tokens.size) {
-        val name = tokens.getOrNull(index) ?: return null
+        (val text, val startOffset) = tokens.getOrNull(index) ?: return null
         val asToken = tokens.getOrNull(index + 1) ?: return null
         if (!asToken.isTerm(SqlDialectSourceTerm.As)) return null
-        val open = nextSqlCharacterAfter(asToken.endOffset) ?: return null
-        if (open.value != '(') return null
-        val close = matchingClosingParenthesisOffset(open.offset) ?: return null
-        ctes += CteDefinition(name = name.text, startOffset = name.startOffset, endOffset = close + 1)
+        (val opening = value, val openOffset = offset) = nextSqlCharacterAfter(asToken.endOffset) ?: return null
+        if (opening != '(') return null
+        val close = matchingClosingParenthesisOffset(openOffset) ?: return null
+        ctes += CteDefinition(name = text, startOffset = startOffset, endOffset = close + 1)
 
-        val next = nextSqlCharacterAfter(close + 1) ?: return null
-        if (next.value != ',') {
-            return CteBlock(ctes = ctes, endOffset = statementEndAfter(next.offset))
+        (val value, val offset) = nextSqlCharacterAfter(close + 1) ?: return null
+        if (value != ',') {
+            return CteBlock(ctes = ctes, endOffset = statementEndAfter(offset))
         }
-        index = tokens.indexOfFirst { token -> token.startOffset > next.offset }
+        index = tokens.indexOfFirst { token -> token.startOffset > offset }
         if (index == -1) return null
     }
     return null

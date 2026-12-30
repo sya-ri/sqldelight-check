@@ -25,13 +25,13 @@ public class NoTabIndentationRule : Rule {
         reporter: DiagnosticReporter,
     ) {
         val content = context.file.content
-        content.linesWithRanges().forEach { line ->
-            if (line.startsInsideLiteralOrComment) return@forEach
-            val indentation = line.text.takeWhile { character -> character == ' ' || character == '\t' }
+        content.linesWithRanges().forEach { (val startsInsideLiteralOrComment, val text, val startOffset) ->
+            if (startsInsideLiteralOrComment) return@forEach
+            val indentation = text.takeWhile { character -> character == ' ' || character == '\t' }
             if ('\t' !in indentation) return@forEach
 
             val replacement = indentation.replace("\t", "    ")
-            val range = content.rangeAtOffsets(line.startOffset, line.startOffset + indentation.length)
+            val range = content.rangeAtOffsets(startOffset, startOffset + indentation.length)
             reporter.report(
                 RuleDiagnostic(
                     severity = defaultSeverity,

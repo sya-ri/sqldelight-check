@@ -61,18 +61,19 @@ private fun RuleContext.namedParameterPredicates(): Sequence<NamedParameterPredi
         for (candidate in tokens) {
             val token = candidate.token
             if (!token.text.first().isIdentifierStart()) continue
-            val operator = file.content.nextComparisonOperatorAfter(token.endOffset) ?: continue
-            val parameter = file.content.namedParameterAfter(operator.endOffset) ?: continue
+            (val operatorText = text, val operatorEnd = endOffset) =
+                file.content.nextComparisonOperatorAfter(token.endOffset) ?: continue
+            (val name, val startOffset, val endOffset) = file.content.namedParameterAfter(operatorEnd) ?: continue
             val previous = tokens.getOrNull(candidate.index - 1)
             if (previous != null && parameterColumnPrefixTerms.any { previous.isSourceTerm(it) }) continue
             yield(
                 NamedParameterPredicate(
                     column = token.text,
-                    operator = operator.text,
-                    parameter = parameter.name,
+                    operator = operatorText,
+                    parameter = name,
                     statementIndex = candidate.statementIndex,
-                    parameterStartOffset = parameter.startOffset,
-                    parameterEndOffset = parameter.endOffset,
+                    parameterStartOffset = startOffset,
+                    parameterEndOffset = endOffset,
                 ),
             )
         }

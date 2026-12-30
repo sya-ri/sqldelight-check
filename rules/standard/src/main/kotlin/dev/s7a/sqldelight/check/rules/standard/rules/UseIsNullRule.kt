@@ -31,18 +31,18 @@ public class UseIsNullRule : Rule {
             .sqlCharacters()
             .mapNotNull { character -> content.comparisonOperatorAt(character.offset) }
             .distinctBy { operator -> operator.startOffset }
-            .forEach { operator ->
-                val operatorText = content.substring(operator.startOffset, operator.endOffset)
+            .forEach { (val startOffset, val endOffset) ->
+                val operatorText = content.substring(startOffset, endOffset)
                 if (operatorText !in setOf("=", "!=", "<>")) return@forEach
 
-                val rightStart = content.horizontalWhitespaceEndAfter(operator.endOffset)
+                val rightStart = content.horizontalWhitespaceEndAfter(endOffset)
                 val rightToken = content.identifierTokenAt(rightStart) ?: return@forEach
                 if (!rightToken.isTerm(SqlDialectSourceTerm.Null)) return@forEach
 
-                if (tokens.lastTermBefore(operator.startOffset, nullComparisonClauseTerms) == SqlDialectSourceTerm.Set) return@forEach
+                if (tokens.lastTermBefore(startOffset, nullComparisonClauseTerms) == SqlDialectSourceTerm.Set) return@forEach
 
                 val replacement = replacementFor(operatorText, isUppercase = rightToken.text.first().isUpperCase())
-                val range = content.rangeAtOffsets(operator.startOffset, operator.endOffset)
+                val range = content.rangeAtOffsets(startOffset, endOffset)
                 reporter.report(
                     RuleDiagnostic(
                         severity = defaultSeverity,

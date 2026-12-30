@@ -37,16 +37,16 @@ internal fun String.statementEndOffsets(includeGroupMembers: Boolean): List<Int>
     var depth = 0
     var inGroup = false
     val offsets = mutableListOf<Int>()
-    sqlCharacters().forEach { character ->
-        when (character.value) {
+    sqlCharacters().forEach { (val offset, val value) ->
+        when (value) {
             '(' -> depth++
             ')' -> depth = (depth - 1).coerceAtLeast(0)
             '{' -> if (depth == 0) inGroup = true
             '}' -> if (depth == 0 && inGroup) {
                 inGroup = false
-                offsets += character.offset
+                offsets += offset
             }
-            ';' -> if (depth == 0 && (!inGroup || includeGroupMembers)) offsets += character.offset
+            ';' -> if (depth == 0 && (!inGroup || includeGroupMembers)) offsets += offset
         }
     }
     return offsets
@@ -81,11 +81,11 @@ internal fun String.computeParenthesisDepths(): IntArray {
     val depths = IntArray(length + 1)
     var depth = 0
     var nextIndex = 0
-    sqlCharacters().forEach { character ->
-        while (nextIndex <= character.offset) {
+    sqlCharacters().forEach { (val offset, val value) ->
+        while (nextIndex <= offset) {
             depths[nextIndex++] = depth
         }
-        when (character.value) {
+        when (value) {
             '(' -> depth++
             ')' -> if (depth > 0) depth--
         }
@@ -123,12 +123,12 @@ private fun String.matchingClosingDelimiterOffset(
 
     var depth = 0
     sqlCharacters(openOffset)
-        .forEach { character ->
-            when (character.value) {
+        .forEach { (val offset, val value) ->
+            when (value) {
                 open -> depth++
                 close -> {
                     depth--
-                    if (depth == 0) return character.offset
+                    if (depth == 0) return offset
                 }
             }
         }
