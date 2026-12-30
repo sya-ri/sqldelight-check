@@ -22,8 +22,7 @@ public class OrderByTargetNewlineRule : Rule {
         reporter: DiagnosticReporter,
     ) {
         val content = context.file.content
-        for (clause in context.byClauses(SqlDialectSourceTerm.Order)) {
-            val items = clause.items
+        for ((val keyword, val endOffset, val items) in context.byClauses(SqlDialectSourceTerm.Order)) {
             if (!content.isMultilineItemList(items)) continue
             val misplacedItemStarts = content.misplacedItemStarts(items)
             if (misplacedItemStarts.isEmpty()) continue
@@ -33,7 +32,7 @@ public class OrderByTargetNewlineRule : Rule {
                     severity = defaultSeverity,
                     message = "Multiline ORDER BY clauses should put each ordering expression on its own line.",
                     file = context.file,
-                    range = content.rangeAtOffsets(clause.keyword.token.startOffset, clause.endOffset),
+                    range = content.rangeAtOffsets(keyword.token.startOffset, endOffset),
                     database = context.database,
                     fixes = listOf(content.startOwnLineFix(misplacedItemStarts, "Move ORDER BY targets to their own lines")),
                 ),

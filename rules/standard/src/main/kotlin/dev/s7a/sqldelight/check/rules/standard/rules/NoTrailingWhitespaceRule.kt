@@ -26,15 +26,15 @@ public class NoTrailingWhitespaceRule : Rule {
     ) {
         context.file.content
             .linesWithRanges()
-            .forEach { info ->
-                if (info.endsInsideLiteral) return@forEach
-                val line = info.text.removeSuffix("\r")
+            .forEach { (val number, val text, val endsInsideLiteral) ->
+                if (endsInsideLiteral) return@forEach
+                val line = text.removeSuffix("\r")
                 val trailingStart = line.indexOfLast { character -> character != ' ' && character != '\t' } + 1
                 if (trailingStart == line.length) return@forEach
                 val range =
                     SourceRange(
-                        start = SourcePosition(line = info.number, column = trailingStart + 1),
-                        end = SourcePosition(line = info.number, column = line.length + 1),
+                        start = SourcePosition(line = number, column = trailingStart + 1),
+                        end = SourcePosition(line = number, column = line.length + 1),
                     )
                 reporter.report(
                     RuleDiagnostic(

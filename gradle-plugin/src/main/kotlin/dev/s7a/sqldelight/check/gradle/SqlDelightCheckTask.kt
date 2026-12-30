@@ -348,7 +348,7 @@ public abstract class SqlDelightCheckTask : AbstractSqlDelightCheckBaseTask() {
             ).groupBy { it.file?.path }
 
         var changedFiles = 0
-        changed.forEach { (path, source) ->
+        changed.forEach { [path, source] ->
             val file = resolveSourceFile(path) ?: return@forEach
             // If the line also contains tabs, prefer the configured indentation
             // over a fixed-width tab replacement at the same position.

@@ -132,7 +132,9 @@ internal fun RuleContext.orderByItem(item: ClauseItem): OrderByItem {
 internal fun RuleContext.ordinalReferences(clause: ByClause): List<ClauseItem> =
     clause.items.mapNotNull { item ->
         val expression = if (clause.keyword.isSourceTerm(SqlDialectSourceTerm.Order)) orderByItem(item).expression else item
-        expression.takeIf { file.content.substring(it.startOffset, it.endOffset).matches(ordinalReference) }
+        expression.takeIf { (val startOffset, val endOffset) ->
+            file.content.substring(startOffset, endOffset).matches(ordinalReference)
+        }
     }
 
 private val ordinalReference = Regex("[0-9]+")

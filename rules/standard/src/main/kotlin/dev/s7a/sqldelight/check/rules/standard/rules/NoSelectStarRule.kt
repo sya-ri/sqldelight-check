@@ -22,10 +22,10 @@ public class NoSelectStarRule : Rule {
     ) {
         val content = context.file.content
         for (clause in context.sourceSelectClauseTargets()) {
-            for (target in clause.targets) {
-                val star = target.endOffset - 1
+            for ((val startOffset, val endOffset) in clause.targets) {
+                val star = endOffset - 1
                 if (content[star] != '*') continue
-                if (star != target.startOffset && content.getOrNull(content.sqlCodeEnd(target.startOffset, star) - 1) != '.') continue
+                if (star != startOffset && content.getOrNull(content.sqlCodeEnd(startOffset, star) - 1) != '.') continue
                 reporter.report(
                     RuleDiagnostic(
                         severity = defaultSeverity,

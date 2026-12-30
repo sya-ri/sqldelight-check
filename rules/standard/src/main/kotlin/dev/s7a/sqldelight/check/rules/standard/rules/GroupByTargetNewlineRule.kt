@@ -22,8 +22,7 @@ public class GroupByTargetNewlineRule : Rule {
         reporter: DiagnosticReporter,
     ) {
         val content = context.file.content
-        for (clause in context.byClauses(SqlDialectSourceTerm.Group)) {
-            val items = clause.items
+        for ((val keyword, val endOffset, val items) in context.byClauses(SqlDialectSourceTerm.Group)) {
             if (!content.isMultilineItemList(items)) continue
             val misplacedItemStarts = content.misplacedItemStarts(items)
             if (misplacedItemStarts.isEmpty()) continue
@@ -33,7 +32,7 @@ public class GroupByTargetNewlineRule : Rule {
                     severity = defaultSeverity,
                     message = "Multiline GROUP BY clauses should put each grouping expression on its own line.",
                     file = context.file,
-                    range = content.rangeAtOffsets(clause.keyword.token.startOffset, clause.endOffset),
+                    range = content.rangeAtOffsets(keyword.token.startOffset, endOffset),
                     database = context.database,
                     fixes = listOf(content.startOwnLineFix(misplacedItemStarts, "Move GROUP BY targets to their own lines")),
                 ),
