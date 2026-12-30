@@ -56,6 +56,24 @@ class SourceSqlFactsExtractorTest {
     }
 
     @Test
+    fun `tracks nested parentheses across multiline literals and comments`() {
+        val statement =
+            extract(
+                """
+                SELECT COALESCE(
+                    LOWER('),
+                ('),
+                    TRIM(name /* ), ( */) -- )
+                ) AS label, id AS item_id
+                FROM items;
+                """.trimIndent(),
+            ).statements.single()
+
+        assertEquals(listOf("label", "item_id"), statement.select?.resultColumns?.map { it.alias })
+        assertEquals(SourcePosition(6, 6), statement.tableReferences.single().range.start)
+    }
+
+    @Test
     fun `extracts labeled sq select facts`() {
         val content =
             """

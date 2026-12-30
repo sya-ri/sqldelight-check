@@ -19,9 +19,10 @@ import dev.s7a.sqldelight.check.api.withoutExpressions
 public val MySqlDialectSourcePatterns: SqlDialectSourcePatterns =
     SqlDialectSourcePatterns(
         patterns =
-            SqlDialectSourcePatterns.SourceScannerDefault.patterns
-                .withoutExpressions("FULL", "FULL [OUTER] JOIN", "ON CONFLICT") +
-                sourcePatterns(
+            buildSet {
+                this += SqlDialectSourcePatterns.SourceScannerDefault.patterns
+                    .withoutExpressions("FULL", "FULL [OUTER] JOIN", "ON CONFLICT")
+                this += sourcePatterns(
                     "ANALYZE",
                     "CALL",
                     "DESCRIBE",
@@ -32,19 +33,19 @@ public val MySqlDialectSourcePatterns: SqlDialectSourcePatterns =
                     "TRUNCATE",
                     "USE",
                     roles = setOf(StatementStart, SqlDelightStatementStart),
-                ) +
-                sourcePatterns("REPLACE", roles = setOf(SqlDelightExecutableStatementStart)) +
-                sourcePatterns("REPLACE INTO", roles = setOf(ReplaceIntoStatementStart)) +
-                sourcePatterns("INSERT REPLACE", "WITH REPLACE", roles = setOf(StatementContinuation)) +
-                sourcePatterns("FOR", roles = setOf(TableReferenceBoundary, ClauseBoundary)) +
-                sourcePatterns(
+                )
+                this += sourcePatterns("REPLACE", roles = setOf(SqlDelightExecutableStatementStart))
+                this += sourcePatterns("REPLACE INTO", roles = setOf(ReplaceIntoStatementStart))
+                this += sourcePatterns("INSERT REPLACE", "WITH REPLACE", roles = setOf(StatementContinuation))
+                this += sourcePatterns("FOR", roles = setOf(TableReferenceBoundary, ClauseBoundary))
+                this += sourcePatterns(
                     "FOR SHARE",
                     "FOR UPDATE",
                     "LOCK IN SHARE MODE",
                     "ON DUPLICATE KEY UPDATE",
                     roles = setOf(ClauseBoundary),
-                ) +
-                sourcePatterns(
+                )
+                this += sourcePatterns(
                     "DUPLICATE",
                     "KEY",
                     "LOCK",
@@ -53,14 +54,14 @@ public val MySqlDialectSourcePatterns: SqlDialectSourcePatterns =
                     "UNSIGNED",
                     "ZEROFILL",
                     roles = setOf(KeywordCaseTarget),
-                ) +
-                sourcePatterns("ALGORITHM COPY", roles = setOf(CopyAlgorithmClause)) +
-                sourcePatterns("CHANGE COLUMN", roles = setOf(ColumnChangeOperation)) +
-                sourcePatterns("DROP COLUMN", roles = setOf(ColumnDropOperation)) +
-                sourcePatterns("MODIFY COLUMN", roles = setOf(ColumnModifyOperation)) +
-                sourcePatterns("LOCK EXCLUSIVE", roles = setOf(ExclusiveLockClause)) +
-                sourcePatterns("CHARACTER SET UTF8", "CHARSET UTF8", roles = setOf(LegacyUtf8CharsetDeclaration)) +
-                sourcePatterns(
+                )
+                this += sourcePatterns("ALGORITHM COPY", roles = setOf(CopyAlgorithmClause))
+                this += sourcePatterns("CHANGE COLUMN", roles = setOf(ColumnChangeOperation))
+                this += sourcePatterns("DROP COLUMN", roles = setOf(ColumnDropOperation))
+                this += sourcePatterns("MODIFY COLUMN", roles = setOf(ColumnModifyOperation))
+                this += sourcePatterns("LOCK EXCLUSIVE", roles = setOf(ExclusiveLockClause))
+                this += sourcePatterns("CHARACTER SET UTF8", "CHARSET UTF8", roles = setOf(LegacyUtf8CharsetDeclaration))
+                this += sourcePatterns(
                     "BIGINT",
                     "INT",
                     "INTEGER",
@@ -68,8 +69,8 @@ public val MySqlDialectSourcePatterns: SqlDialectSourcePatterns =
                     "SMALLINT",
                     "TINYINT",
                     roles = setOf(IntegerDisplayWidthType),
-                ) +
-                sourcePatterns(
+                )
+                this += sourcePatterns(
                     "BIT",
                     "DATE",
                     "DATETIME",
@@ -87,8 +88,8 @@ public val MySqlDialectSourcePatterns: SqlDialectSourcePatterns =
                     "VARBINARY",
                     "YEAR",
                     roles = setOf(DataTypeName),
-                ) +
-                sourcePatterns(
+                )
+                this += sourcePatterns(
                     "CONCAT",
                     "CURDATE",
                     "CURRENT_DATE",
@@ -99,5 +100,6 @@ public val MySqlDialectSourcePatterns: SqlDialectSourcePatterns =
                     "NOW",
                     "RAND",
                     roles = setOf(CommonFunctionName),
-                ),
+                )
+            },
     )
