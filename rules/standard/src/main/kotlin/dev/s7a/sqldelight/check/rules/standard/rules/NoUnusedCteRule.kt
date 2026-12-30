@@ -1,7 +1,5 @@
 package dev.s7a.sqldelight.check.rules.standard.rules
 
-import dev.s7a.sqldelight.check.rule.api.rangeAtOffsets
-
 import dev.s7a.sqldelight.check.api.RuleDiagnostic
 import dev.s7a.sqldelight.check.api.RuleId
 import dev.s7a.sqldelight.check.api.Severity
@@ -9,9 +7,10 @@ import dev.s7a.sqldelight.check.api.SqlDialectSourceTerm
 import dev.s7a.sqldelight.check.rule.api.DiagnosticReporter
 import dev.s7a.sqldelight.check.rule.api.Rule
 import dev.s7a.sqldelight.check.rule.api.RuleContext
+import dev.s7a.sqldelight.check.rule.api.rangeAtOffsets
 
 /**
- * Reports common table expressions that are not referenced by the main query.
+ * Reports common table expressions that are never referenced later in the statement.
  *
  * The rule handles explicit `WITH name AS (...)` clauses and leaves recursive or
  * ambiguous CTE layouts alone until SQLDelight-derived facts are richer.
@@ -28,7 +27,11 @@ public class NoUnusedCteRule : Rule {
         val content = context.file.content
         content.cteBlocks().forEach { block ->
             block.ctes.forEach { cte ->
-                if (content.hasTokenAfter(cte.name, block.mainQueryStartOffset)) return@forEach
+                val used =
+                    content.sqlTokens(cte.endOffset)
+                        .takeWhile { it.startOffset < block.endOffset }
+                        .any { it.text.equals(cte.name, ignoreCase = true) }
+                if (used) return@forEach
                 reporter.report(
                     RuleDiagnostic(
                         severity = defaultSeverity,
@@ -45,7 +48,7 @@ public class NoUnusedCteRule : Rule {
 
 private data class CteBlock(
     val ctes: List<CteDefinition>,
-    val mainQueryStartOffset: Int,
+    val endOffset: Int,
 )
 
 private data class CteDefinition(
@@ -79,18 +82,10 @@ private fun String.cteBlockAfter(
 
         val next = nextSqlCharacterAfter(close + 1) ?: return null
         if (next.value != ',') {
-            return CteBlock(ctes = ctes, mainQueryStartOffset = next.offset)
+            return CteBlock(ctes = ctes, endOffset = statementEndAfter(next.offset))
         }
         index = tokens.indexOfFirst { token -> token.startOffset > next.offset }
         if (index == -1) return null
     }
     return null
 }
-
-private fun String.hasTokenAfter(
-    tokenText: String,
-    offset: Int,
-): Boolean =
-    sqlTokens()
-        .dropWhile { token -> token.startOffset < offset }
-        .any { token -> token.text.equals(tokenText, ignoreCase = true) }

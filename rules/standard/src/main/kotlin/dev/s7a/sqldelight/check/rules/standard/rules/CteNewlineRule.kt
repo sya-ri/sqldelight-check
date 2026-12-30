@@ -1,16 +1,14 @@
 package dev.s7a.sqldelight.check.rules.standard.rules
 
-import dev.s7a.sqldelight.check.rule.api.rangeAtOffsets
-
 import dev.s7a.sqldelight.check.api.RuleDiagnostic
 import dev.s7a.sqldelight.check.api.RuleId
 import dev.s7a.sqldelight.check.api.Severity
 import dev.s7a.sqldelight.check.api.SqlDialectSourcePatternRole
-import dev.s7a.sqldelight.check.api.SqlDialectSourcePatterns
 import dev.s7a.sqldelight.check.api.SqlDialectSourceTerm
 import dev.s7a.sqldelight.check.rule.api.DiagnosticReporter
 import dev.s7a.sqldelight.check.rule.api.Rule
 import dev.s7a.sqldelight.check.rule.api.RuleContext
+import dev.s7a.sqldelight.check.rule.api.rangeAtOffsets
 
 /**
  * Reports multiline WITH clauses whose CTE definitions do not start their own line.
@@ -25,85 +23,40 @@ public class CteNewlineRule : Rule {
         reporter: DiagnosticReporter,
     ) {
         val content = context.file.content
-        val tokens = content.sqlTokens().toList()
-        val parenthesisDepths = content.computeParenthesisDepths()
-        tokens.forEachIndexed { index, token ->
-            if (!token.isTerm(SqlDialectSourceTerm.With)) return@forEachIndexed
-            val depth = parenthesisDepths[token.startOffset]
-            if (depth != 0) return@forEachIndexed
-            val statementEnd = content.statementEndAfter(token.startOffset)
-            val mainStatementIndex =
-                tokens.mainStatementIndexAfterWith(
-                    startIndex = index + 1,
-                    statementEnd = statementEnd,
-                    depth = depth,
-                    content = content,
-                    parenthesisDepths = parenthesisDepths,
-                    sourcePatterns = context.database.dialect.sourcePatterns,
-                )
-                ?: return@forEachIndexed
-            val cteStarts = tokens.cteStartTokens(index + 1, mainStatementIndex, depth, content, parenthesisDepths)
-            if (cteStarts.size < 2) return@forEachIndexed
-            if (!content.hasNewlineBetween(token.endOffset, tokens[mainStatementIndex].startOffset)) return@forEachIndexed
-            if (cteStarts.all { cte -> content.isFirstNonWhitespaceAt(cte.startOffset) }) {
-                return@forEachIndexed
+        val structure = context.sourceStructure
+        for (with in structure.tokens) {
+            if (with.parenthesisDepth != 0 || !with.isSourceTerm(SqlDialectSourceTerm.With)) continue
+            val next = structure.tokens.getOrNull(with.index + 1) ?: continue
+            val header = if (next.token.normalizedText == "recursive") next else with
+            val starts = mutableListOf(header.token.endOffset)
+            var mainStatement: Int? = null
+            for (index in header.index + 1 until structure.tokens.size) {
+                val token = structure.tokens[index]
+                if (token.statementIndex != with.statementIndex) break
+                if (token.parenthesisDepth != 0) continue
+                if (token.matches(SqlDialectSourcePatternRole.SqlDelightExecutableStatementStart)) {
+                    mainStatement = token.token.startOffset
+                    break
+                }
+                if (token.token.text == ",") starts += token.token.endOffset
             }
-            val misplacedCteStarts =
-                cteStarts
-                    .filter { cte -> !content.isFirstNonWhitespaceAt(cte.startOffset) }
-                    .map { cte -> cte.startOffset }
+            if (mainStatement == null || starts.size < 2) continue
+            if (!content.hasNewlineBetween(header.token.endOffset, mainStatement)) continue
+            val misplacedCteStarts = starts
+                .map { content.skipWhitespaceAndComments(it, mainStatement) }
+                .filter { it < mainStatement && !content.isListItemOnOwnLine(it) }
+            if (misplacedCteStarts.isEmpty()) continue
 
             reporter.report(
                 RuleDiagnostic(
                     severity = defaultSeverity,
                     message = "Multiline WITH clauses should put each CTE definition on its own line.",
                     file = context.file,
-                    range = content.rangeAtOffsets(token.startOffset, tokens[mainStatementIndex].startOffset),
+                    range = content.rangeAtOffsets(with.token.startOffset, mainStatement),
                     database = context.database,
                     fixes = listOf(content.startOwnLineFix(misplacedCteStarts, "Move CTE definitions to their own lines")),
                 ),
             )
         }
     }
-}
-
-private fun List<SqlToken>.mainStatementIndexAfterWith(
-    startIndex: Int,
-    statementEnd: Int,
-    depth: Int,
-    content: String,
-    parenthesisDepths: IntArray,
-    sourcePatterns: SqlDialectSourcePatterns,
-): Int? {
-    var sawCteBody = false
-    for (index in startIndex until size) {
-        val token = this[index]
-        if (token.startOffset >= statementEnd) return null
-        if (parenthesisDepths[token.startOffset] != depth) continue
-        if (token.isTerm(SqlDialectSourceTerm.As)) continue
-        if (content.previousSqlCharacterBefore(token.startOffset)?.value == ')') {
-            sawCteBody = true
-        }
-        if (sawCteBody && token.matches(sourcePatterns, SqlDialectSourcePatternRole.SqlDelightExecutableStatementStart)) return index
-    }
-    return null
-}
-
-private fun List<SqlToken>.cteStartTokens(
-    startIndex: Int,
-    endIndex: Int,
-    depth: Int,
-    content: String,
-    parenthesisDepths: IntArray,
-): List<SqlToken> {
-    val starts = mutableListOf<SqlToken>()
-    getOrNull(startIndex)?.let(starts::add)
-    for (index in startIndex until endIndex) {
-        val token = this[index]
-        if (parenthesisDepths[token.startOffset] != depth) continue
-        if (content.previousSqlCharacterBefore(token.startOffset)?.value == ',') {
-            starts += token
-        }
-    }
-    return starts
 }

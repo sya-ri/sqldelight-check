@@ -6,6 +6,22 @@ import kotlin.test.assertEquals
 
 class OrderByTargetNewlineRuleTest {
     @Test
+    fun `order by lists end at the closing parenthesis of each subquery`() {
+        OrderByTargetNewlineRule().assertDiagnosticCount(
+            """
+            SELECT id
+            FROM (
+                SELECT id FROM items ORDER BY a, b
+            ) AS x
+            WHERE id IN (
+                SELECT id FROM categories ORDER BY c, d
+            );
+            """.asSqlDelightFile(),
+            0,
+        )
+    }
+
+    @Test
     fun `reports multiline order by list with multiple targets on one line`() {
         val content =
             """

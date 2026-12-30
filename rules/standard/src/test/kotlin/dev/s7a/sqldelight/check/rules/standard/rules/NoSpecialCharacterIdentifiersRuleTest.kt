@@ -5,6 +5,11 @@ import kotlin.test.assertEquals
 
 class NoSpecialCharacterIdentifiersRuleTest {
     @Test
+    fun `ignores quoted names in a dollar quoted value`() {
+        NoSpecialCharacterIdentifiersRule().assertDiagnosticCount("SELECT \$\$\"not an identifier\"\$\$;\n", 0)
+    }
+
+    @Test
     fun `reports quoted identifiers with special characters`() {
         val diagnostics =
             NoSpecialCharacterIdentifiersRule().diagnostics(

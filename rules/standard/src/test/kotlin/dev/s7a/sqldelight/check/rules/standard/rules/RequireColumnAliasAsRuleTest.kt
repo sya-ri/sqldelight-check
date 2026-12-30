@@ -6,6 +6,17 @@ import kotlin.test.assertEquals
 
 class RequireColumnAliasAsRuleTest {
     @Test
+    fun `never inserts AS into a qualified name or the last operand`() {
+        val input =
+            """
+            SELECT i.id, i.price + i.tax, price + tax, CAST(i.id AS TEXT), i.name title
+            FROM items AS i;
+            """.asSqlDelightFile()
+
+        RequireColumnAliasAsRule().assertAllFixes(input, input.replace("i.name title", "i.name AS title"))
+    }
+
+    @Test
     fun `reports implicit result aliases`() {
         val content =
             """

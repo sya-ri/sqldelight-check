@@ -27,7 +27,7 @@ public class NoSelfColumnAliasRule : Rule {
         reporter: DiagnosticReporter,
     ) {
         val content = context.file.content
-        content.resultColumnAliases(context.database.dialect.sourcePatterns).forEach { alias ->
+        context.resultColumnAliases().forEach { alias ->
             if (!alias.repeatsSourceColumnNameIn(content)) return@forEach
 
             reporter.report(

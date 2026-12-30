@@ -6,6 +6,55 @@ import kotlin.test.assertEquals
 
 class ConsistentOrderByDirectionRuleTest {
     @Test
+    fun `does not insert ASC before an explicit USING operator`() {
+        ConsistentOrderByDirectionRule().assertDiagnosticCount("SELECT id, name FROM items ORDER BY id DESC, name USING <;\n", 0)
+    }
+
+    @Test
+    fun `only adds directions inside the window and after complete expressions`() {
+        ConsistentOrderByDirectionRule().assertAllFixes(
+            """
+            SELECT
+                ROW_NUMBER() OVER (
+                    ORDER BY created_at DESC,
+                        COALESCE(priority, 0) NULLS LAST, id
+                ) AS position,
+                name
+            FROM items;
+            """.asSqlDelightFile(),
+            """
+            SELECT
+                ROW_NUMBER() OVER (
+                    ORDER BY created_at DESC,
+                        COALESCE(priority, 0) ASC NULLS LAST, id ASC
+                ) AS position,
+                name
+            FROM items;
+            """.asSqlDelightFile(),
+        )
+    }
+
+    @Test
+    fun `does not append ASC to a comment or a window frame`() {
+        ConsistentOrderByDirectionRule().assertAllFixes(
+            """
+            SELECT SUM(price) OVER (
+                ORDER BY created_at DESC, "key" -- tie breaker
+                ROWS BETWEEN 1 PRECEDING AND CURRENT ROW
+            ) AS amount
+            FROM items;
+            """.asSqlDelightFile(),
+            """
+            SELECT SUM(price) OVER (
+                ORDER BY created_at DESC, "key" ASC -- tie breaker
+                ROWS BETWEEN 1 PRECEDING AND CURRENT ROW
+            ) AS amount
+            FROM items;
+            """.asSqlDelightFile(),
+        )
+    }
+
+    @Test
     fun `reports mixed explicit and implicit order by directions`() {
         val content =
             """

@@ -49,8 +49,7 @@ private data class SqlDelightOperation(
 )
 
 private fun String.operationAfter(offset: Int, parenthesisDepths: IntArray): SqlDelightOperation? =
-    sqlTokens()
-        .dropWhile { token -> token.startOffset < offset }
+    sqlTokens(offset)
         .firstNotNullOfOrNull { token ->
             val term = operationPrefixTerms.keys.firstOrNull { term -> token.isTerm(term) }
             if (term == null || parenthesisDepths[token.startOffset] != 0) {

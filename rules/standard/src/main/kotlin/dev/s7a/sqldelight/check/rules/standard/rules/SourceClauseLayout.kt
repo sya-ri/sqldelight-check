@@ -1,7 +1,11 @@
 package dev.s7a.sqldelight.check.rules.standard.rules
 
 import dev.s7a.sqldelight.check.api.SqlDialectSourcePatternRole
-import dev.s7a.sqldelight.check.api.SqlDialectSourcePatterns
+import dev.s7a.sqldelight.check.api.SqlDialectSourceTerm
+import dev.s7a.sqldelight.check.api.SqlSourceBlockKind
+import dev.s7a.sqldelight.check.api.SqlSourceToken
+import dev.s7a.sqldelight.check.api.SqlSourceTokenContext
+import dev.s7a.sqldelight.check.rule.api.RuleContext
 
 internal data class ClauseItem(
     val startOffset: Int,
@@ -16,8 +20,7 @@ internal fun String.commaSeparatedClauseItems(
 ): List<ClauseItem> {
     val items = mutableListOf<ClauseItem>()
     var itemStart = startOffset
-    sqlCharacters()
-        .dropWhile { character -> character.offset < startOffset }
+    sqlCharacters(startOffset)
         .takeWhile { character -> character.offset < endOffset }
         .forEach { character ->
             if (character.value == ',' && parenthesisDepths[character.offset] == depth) {
@@ -33,52 +36,105 @@ private fun String.trimmedClauseItem(
     startOffset: Int,
     endOffset: Int,
 ): ClauseItem? {
-    var start = startOffset
-    var end = endOffset
-    while (start < end && this[start].isWhitespace()) start++
-    while (end > start && this[end - 1].isWhitespace()) end--
+    val start = skipWhitespaceAndComments(startOffset, endOffset)
+    val end = sqlCodeEnd(start, endOffset)
     return if (start < end) ClauseItem(startOffset = start, endOffset = end) else null
 }
 
 internal fun String.isMultilineItemList(items: List<ClauseItem>): Boolean =
     items.size > 1 && hasNewlineBetween(items.first().startOffset, items.last().endOffset)
 
-internal fun List<LineInfo>.itemStartsAreOnOwnLines(items: List<ClauseItem>): Boolean =
-    items.all { item -> lineContaining(item.startOffset)?.firstNonWhitespaceOffset == item.startOffset }
+// Inserting another newline after a leading comma would leave the comma
+// on a line of its own. Only the comma position rules may move that token.
+internal fun String.isListItemOnOwnLine(offset: Int): Boolean {
+    val start = inlineWhitespaceStartBefore(offset)
+    if (start == 0 || this[start - 1] == '\n') return true
+    return this[start - 1] == ',' && isFirstNonWhitespaceAt(start - 1)
+}
 
-internal fun List<LineInfo>.misplacedItemStarts(items: List<ClauseItem>): List<Int> =
-    items
-        .filter { item -> lineContaining(item.startOffset)?.firstNonWhitespaceOffset != item.startOffset }
-        .map { item -> item.startOffset }
+internal fun String.misplacedItemStarts(items: List<ClauseItem>): List<Int> =
+    items.mapNotNull { item -> item.startOffset.takeUnless { isListItemOnOwnLine(it) } }
 
-internal fun List<SqlToken>.firstBoundaryOffsetAfterAtDepth(
-    content: String,
-    startIndex: Int,
-    statementEnd: Int,
-    depth: Int,
-    sourcePatterns: SqlDialectSourcePatterns,
-    role: SqlDialectSourcePatternRole,
-    parenthesisDepths: IntArray,
-): Int =
-    firstBoundaryOffsetAfterAtDepth(content, startIndex, statementEnd, depth, sourcePatterns, setOf(role), parenthesisDepths)
+internal val windowFrameStarts = setOf("rows", "range", "groups")
 
-internal fun List<SqlToken>.firstBoundaryOffsetAfterAtDepth(
-    content: String,
-    startIndex: Int,
-    statementEnd: Int,
-    depth: Int,
-    sourcePatterns: SqlDialectSourcePatterns,
-    roles: Set<SqlDialectSourcePatternRole>,
-    parenthesisDepths: IntArray,
-): Int =
-    asSequence()
-        .drop(startIndex)
-        .withIndex()
-        .firstOrNull { (relativeIndex, token) ->
-            token.startOffset < statementEnd &&
-                parenthesisDepths[token.startOffset] == depth &&
-                roles.any { role -> sourcePatterns.matches(role, normalizedTextsFrom(startIndex + relativeIndex)) }
+internal data class ByClause(
+    val keyword: SqlSourceTokenContext,
+    val by: SqlSourceToken,
+    val endOffset: Int,
+    val items: List<ClauseItem>,
+)
+
+/** Keep each GROUP BY or ORDER BY within its enclosing expression, including window functions. */
+internal fun RuleContext.byClauses(term: SqlDialectSourceTerm? = null): List<ByClause> = buildList {
+    val tokens = sourceStructure.tokens
+    val content = file.content
+    for (block in sourceStructure.blocks) {
+        if (block.kind != SqlSourceBlockKind.Clause) continue
+        val keyword = tokens[block.startTokenIndex]
+        if (term != null && !keyword.isSourceTerm(term)) continue
+        val boundary =
+            when {
+                keyword.isSourceTerm(SqlDialectSourceTerm.Order) -> SqlDialectSourcePatternRole.OrderByBoundary
+                keyword.isSourceTerm(SqlDialectSourceTerm.Group) -> SqlDialectSourcePatternRole.GroupByBoundary
+                else -> continue
+            }
+        val by = tokens.getOrNull(keyword.index + 1)?.takeIf { it.isSourceTerm(SqlDialectSourceTerm.By) } ?: continue
+        val items = mutableListOf<ClauseItem>()
+        var start = by.token.endOffset
+        var end = tokens.getOrNull(block.endTokenIndex)?.token?.startOffset ?: content.length
+        for (index in by.index + 1 until block.endTokenIndex) {
+            val candidate = tokens[index]
+            if (candidate.parenthesisDepth != keyword.parenthesisDepth || candidate.caseDepth != keyword.caseDepth) continue
+            val token = candidate.token
+            if (token.text == ";" || candidate.matches(boundary) ||
+                (candidate.parenthesisDepth > 0 && token.normalizedText in windowFrameStarts)
+            ) {
+                end = token.startOffset
+                break
+            }
+            if (token.text == ",") {
+                content.trimmedClauseItem(start, token.startOffset)?.let(items::add)
+                start = token.endOffset
+            }
         }
-        ?.value
-        ?.startOffset
-        ?: statementEnd
+        content.trimmedClauseItem(start, end)?.let(items::add)
+        add(ByClause(keyword, by.token, end, items))
+    }
+}
+
+internal data class OrderByItem(
+    val expression: ClauseItem,
+    val direction: SqlSourceToken?,
+    val hasNullOrdering: Boolean,
+)
+
+/** Recognize suffixes only at the end of the expression, outside any nested query. */
+internal fun RuleContext.orderByItem(item: ClauseItem): OrderByItem {
+    val content = file.content
+    var end = item.endOffset
+    val last = sourceStructure.contextAtOffset(end - 1)
+    val nulls = if (last != null && (last.isSourceTerm(SqlDialectSourceTerm.First) || last.isSourceTerm(SqlDialectSourceTerm.Last))) {
+        sourceStructure.tokens.getOrNull(last.index - 1)?.takeIf {
+            it.token.startOffset > item.startOffset && it.isSourceTerm(SqlDialectSourceTerm.Nulls) &&
+                content.skipWhitespaceAndComments(it.token.endOffset, last.token.startOffset) == last.token.startOffset
+        }
+    } else {
+        null
+    }
+    if (nulls != null) end = content.sqlCodeEnd(item.startOffset, nulls.token.startOffset)
+    val direction = sourceStructure.contextAtOffset(end - 1)?.takeIf {
+        it.token.startOffset > item.startOffset && (it.isSourceTerm(SqlDialectSourceTerm.Asc) || it.isSourceTerm(SqlDialectSourceTerm.Desc))
+    }
+    if (direction != null) end = content.sqlCodeEnd(item.startOffset, direction.token.startOffset)
+    return OrderByItem(ClauseItem(item.startOffset, end), direction?.token, nulls != null)
+}
+
+internal fun RuleContext.ordinalReferences(clause: ByClause): List<ClauseItem> =
+    clause.items.mapNotNull { item ->
+        val expression = if (clause.keyword.isSourceTerm(SqlDialectSourceTerm.Order)) orderByItem(item).expression else item
+        expression.takeIf { (val startOffset, val endOffset) ->
+            file.content.substring(startOffset, endOffset).matches(ordinalReference)
+        }
+    }
+
+private val ordinalReference = Regex("[0-9]+")

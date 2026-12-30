@@ -6,6 +6,19 @@ import kotlin.test.assertEquals
 
 class RequireTableAliasAsRuleTest {
     @Test
+    fun `a sibling SELECT cannot be the alias of the first subquery table`() {
+        val input =
+            """
+            SELECT
+                (SELECT MAX(id) FROM items) AS highest,
+                (SELECT MIN(id) FROM tags t) AS lowest
+            FROM stock;
+            """.asSqlDelightFile()
+
+        RequireTableAliasAsRule().assertAllFixes(input, input.replace("tags t", "tags AS t"))
+    }
+
+    @Test
     fun `reports implicit table aliases`() {
         val content =
             """

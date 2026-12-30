@@ -5,6 +5,18 @@ import kotlin.test.assertEquals
 
 class NoSelectStarRuleTest {
     @Test
+    fun `distinguishes wildcards from multiplication and counts in a select list`() {
+        NoSelectStarRule().assertDiagnosticCount(
+            """
+            SELECT price * quantity AS amount,
+                COUNT(*) AS total, i.*
+            FROM items AS i;
+            """.asSqlDelightFile(),
+            1,
+        )
+    }
+
+    @Test
     fun `reports wildcard result columns`() {
         val diagnostics =
             NoSelectStarRule().diagnostics(

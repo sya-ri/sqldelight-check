@@ -6,6 +6,21 @@ import kotlin.test.assertEquals
 
 class NoBlankLinesInStatementRuleTest {
     @Test
+    fun `keeps blank lines after grouped queries`() {
+        NoBlankLinesInStatementRule().assertDiagnosticCount(
+            """
+            store {
+                INSERT INTO items (id) VALUES (:id);
+            }
+
+            listItems:
+            SELECT id FROM items;
+            """.asSqlDelightFile(),
+            0,
+        )
+    }
+
+    @Test
     fun `reports blank line inside sq query statement`() {
         val content =
             """

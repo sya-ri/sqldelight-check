@@ -5,6 +5,22 @@ import kotlin.test.assertEquals
 
 class NoUnusedCteRuleTest {
     @Test
+    fun `a later CTE can use an earlier one but a different statement cannot`() {
+        val input =
+            """
+            WITH base AS (SELECT id FROM items),
+                 active AS (SELECT id FROM base),
+                 unused AS (SELECT id FROM items)
+            SELECT id FROM active;
+
+            SELECT id FROM unused;
+            """.asSqlDelightFile()
+
+        val diagnostic = NoUnusedCteRule().diagnostics(input).single()
+        assertEquals("CTE 'unused' is not referenced by the main query.", diagnostic.message)
+    }
+
+    @Test
     fun `reports unused ctes`() {
         val diagnostics =
             NoUnusedCteRule().diagnostics(

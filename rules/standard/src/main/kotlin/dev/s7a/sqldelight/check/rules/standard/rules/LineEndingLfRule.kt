@@ -1,16 +1,15 @@
 package dev.s7a.sqldelight.check.rules.standard.rules
 
-import dev.s7a.sqldelight.check.rule.api.rangeAtOffsets
-
-import dev.s7a.sqldelight.check.api.RuleDiagnostic
 import dev.s7a.sqldelight.check.api.Fix
 import dev.s7a.sqldelight.check.api.FixSafety
+import dev.s7a.sqldelight.check.api.RuleDiagnostic
 import dev.s7a.sqldelight.check.api.RuleId
 import dev.s7a.sqldelight.check.api.Severity
 import dev.s7a.sqldelight.check.api.TextEdit
 import dev.s7a.sqldelight.check.rule.api.DiagnosticReporter
 import dev.s7a.sqldelight.check.rule.api.Rule
 import dev.s7a.sqldelight.check.rule.api.RuleContext
+import dev.s7a.sqldelight.check.rule.api.rangeAtOffsets
 
 /**
  * Reports CRLF and CR line endings.
@@ -25,33 +24,36 @@ public class LineEndingLfRule : Rule {
         reporter: DiagnosticReporter,
     ) {
         val content = context.file.content
-        var index = 0
-        while (index < content.length) {
-            if (content[index] != '\r') {
-                index++
-                continue
-            }
+        if ('\r' !in content) return
+        content.forEachUnquotedRange { start, end ->
+            var index = start
+            while (index < end) {
+                if (content[index] != '\r') {
+                    index++
+                    continue
+                }
 
-            val endOffset = if (index + 1 < content.length && content[index + 1] == '\n') index + 2 else index + 1
-            val range = content.rangeAtOffsets(index, endOffset)
-            reporter.report(
-                RuleDiagnostic(
-                    severity = defaultSeverity,
-                    message = "Line ending should be LF.",
-                    file = context.file,
-                    range = range,
-                    database = context.database,
-                    fixes =
-                        listOf(
-                            Fix(
-                                title = "Replace line ending with LF",
-                                safety = FixSafety.Safe,
-                                edits = listOf(TextEdit(range = range, replacement = "\n")),
+                val endOffset = if (index + 1 < content.length && content[index + 1] == '\n') index + 2 else index + 1
+                val range = content.rangeAtOffsets(index, endOffset)
+                reporter.report(
+                    RuleDiagnostic(
+                        severity = defaultSeverity,
+                        message = "Line ending should be LF.",
+                        file = context.file,
+                        range = range,
+                        database = context.database,
+                        fixes =
+                            listOf(
+                                Fix(
+                                    title = "Replace line ending with LF",
+                                    safety = FixSafety.Safe,
+                                    edits = listOf(TextEdit(range = range, replacement = "\n")),
+                                ),
                             ),
-                        ),
-                ),
-            )
-            index = endOffset
+                    ),
+                )
+                index = endOffset
+            }
         }
     }
 }

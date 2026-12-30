@@ -1284,6 +1284,7 @@ public final class dev/s7a/sqldelight/check/api/SqlSourcePatternMatch {
 public final class dev/s7a/sqldelight/check/api/SqlSourceSkippingKt {
 	public static final fun skipSqlBracketQuoted (Ljava/lang/String;I)I
 	public static final fun skipSqlQuoted (Ljava/lang/String;IC)I
+	public static final fun sqlQuotedEndAt (Ljava/lang/String;I)Ljava/lang/Integer;
 }
 
 public final class dev/s7a/sqldelight/check/api/SqlSourceStructure {

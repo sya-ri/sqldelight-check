@@ -2,13 +2,36 @@ package dev.s7a.sqldelight.check.rules.standard.rules
 
 import dev.s7a.sqldelight.check.api.DialectId
 import dev.s7a.sqldelight.check.api.SqlDialect
-import dev.s7a.sqldelight.check.api.SqlDialectSourcePatterns
 import dev.s7a.sqldelight.check.api.SqlDialectSourcePattern
 import dev.s7a.sqldelight.check.api.SqlDialectSourcePatternRole.StatementStart
+import dev.s7a.sqldelight.check.api.SqlDialectSourcePatterns
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
 class BlankLineBetweenStatementsRuleTest {
+    @Test
+    fun `only separates statements outside grouped queries`() {
+        BlankLineBetweenStatementsRule().assertAllFixes(
+            """
+            store {
+                INSERT INTO items (id) VALUES (:id);
+                SELECT id FROM items;
+            }
+            listItems:
+            SELECT id FROM items;
+            """.asSqlDelightFile(),
+            """
+            store {
+                INSERT INTO items (id) VALUES (:id);
+                SELECT id FROM items;
+            }
+
+            listItems:
+            SELECT id FROM items;
+            """.asSqlDelightFile(),
+        )
+    }
+
     @Test
     fun `reports adjacent sqldelight labeled statements`() {
         val content =

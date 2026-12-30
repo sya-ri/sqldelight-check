@@ -6,6 +6,14 @@ import kotlin.test.assertEquals
 
 class SelectModifierLinePositionRuleTest {
     @Test
+    fun `removes the line when a SELECT modifier is its only token`() {
+        SelectModifierLinePositionRule().assertAllFixes(
+            "SELECT\n    DISTINCT\n    name\nFROM items;\n",
+            "SELECT DISTINCT\n    name\nFROM items;\n",
+        )
+    }
+
+    @Test
     fun `reports select modifiers on a later line`() {
         val content =
             """

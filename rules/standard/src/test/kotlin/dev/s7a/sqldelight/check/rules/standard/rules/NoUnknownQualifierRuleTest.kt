@@ -12,6 +12,40 @@ import kotlin.test.assertEquals
 
 class NoUnknownQualifierRuleTest {
     @Test
+    fun `an alias from one subquery is not visible in a sibling`() {
+        val sql =
+            """
+            SELECT (SELECT t.id FROM tags AS t), (SELECT t.name FROM stock AS s)
+            FROM items AS i;
+            """.asSqlDelightFile()
+        val diagnostics =
+            NoUnknownQualifierRule().diagnostics(
+                sql,
+                facts = sql.asSqlFacts(listOf("items AS i"), listOf("t.id", "t.name")),
+            )
+
+        assertEquals(sql.rangeFor("t.name"), diagnostics.single().range)
+    }
+
+    @Test
+    fun `nested qualifiers are not checked against the outer FROM clause`() {
+        val sql =
+            """
+            WITH recent AS (SELECT s.id FROM stock AS s)
+            SELECT i.id, COALESCE(missing.price, 0)
+            FROM items AS i
+            WHERE EXISTS (SELECT 1 FROM tags AS t WHERE t.item_id = i.id);
+            """.asSqlDelightFile()
+        val diagnostics =
+            NoUnknownQualifierRule().diagnostics(
+                sql,
+                facts = sql.asSqlFacts(listOf("items AS i"), listOf("i.id", "s.id", "missing.price", "t.item_id")),
+            )
+
+        assertEquals("Qualifier 'missing' is not declared by a table reference in this statement.", diagnostics.single().message)
+    }
+
+    @Test
     fun `reports qualifiers that are not visible in from clause`() {
         val sql =
             """

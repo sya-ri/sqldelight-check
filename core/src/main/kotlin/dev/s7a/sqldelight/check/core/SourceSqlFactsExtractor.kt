@@ -4,10 +4,12 @@ import dev.s7a.sqldelight.check.api.SourceFile
 import dev.s7a.sqldelight.check.api.SourcePosition
 import dev.s7a.sqldelight.check.api.SourceRange
 import dev.s7a.sqldelight.check.api.SqlDialect
-import dev.s7a.sqldelight.check.api.SqlDialectSourcePatterns
+import dev.s7a.sqldelight.check.api.SqlDialectSourcePatternRole
 import dev.s7a.sqldelight.check.api.SqlDialectSourcePatternRole.AliasBoundary
 import dev.s7a.sqldelight.check.api.SqlDialectSourcePatternRole.JoinModifier
 import dev.s7a.sqldelight.check.api.SqlDialectSourcePatternRole.TableReferenceBoundary
+import dev.s7a.sqldelight.check.api.SqlDialectSourcePatterns
+import dev.s7a.sqldelight.check.api.sqlQuotedEndAt
 import dev.s7a.sqldelight.check.rule.api.SqlFacts
 import dev.s7a.sqldelight.check.rule.api.SqlJoinFacts
 import dev.s7a.sqldelight.check.rule.api.SqlQualifiedReferenceFacts
@@ -68,12 +70,11 @@ internal object SourceSqlFactsExtractor {
 
     private fun List<SqlToken>.leadingSqlToken(content: String): SqlToken? {
         val first = firstOrNull() ?: return null
-        val second = getOrNull(1)
-        return if (second != null && content.nextNonWhitespaceOffset(first.endOffset)?.let { offset -> content[offset] } == ':') {
-            second
-        } else {
-            first
-        }
+        val offset = content.nextNonWhitespaceOffset(first.endOffset) ?: return first
+        if (content[offset] != ':' || offset == content.lastIndex) return first
+        val next = content[offset + 1]
+        if (next == ':' || next.isIdentifierStart()) return first
+        return getOrNull(1) ?: first
     }
 
     private fun SqlToken.statementKind(statementTokens: List<SqlToken>): SqlStatementKind =
@@ -128,19 +129,29 @@ internal object SourceSqlFactsExtractor {
             .map { segment ->
                 val text = content.substring(segment.startOffset, segment.endOffset)
                 val tokens = tokensIn(segment)
+                val last = tokens.lastOrNull()
                 SqlResultColumnFacts(
                     range = sourceRange(segment.startOffset, segment.endOffset),
-                    alias = tokens.aliasText(sourcePatterns),
+                    alias =
+                        if (last != null && parenthesisDepthAt(last.startOffset) == depth) {
+                            tokens.aliasText(content, sourcePatterns)
+                        } else {
+                            null
+                        },
                     wildcard = text.trim() == "*" || text.trim().endsWith(".*"),
                 )
             }
 
-    private fun List<SqlToken>.aliasText(sourcePatterns: SqlDialectSourcePatterns): String? {
+    private fun List<SqlToken>.aliasText(content: String, sourcePatterns: SqlDialectSourcePatterns): String? {
         if (size < 2) return null
         val last = last()
         val previous = this[lastIndex - 1]
         if (previous.isKeyword("as")) return last.text
-        return if (previous.endOffset < last.startOffset && !sourcePatterns.matches(AliasBoundary, last)) last.text else null
+        if (sourcePatterns.matches(AliasBoundary, last)) return null
+        var end = last.startOffset
+        while (end > previous.endOffset && content[end - 1].isWhitespace()) end--
+        if (end == last.startOffset || content[end - 1] in ".:+-*/%|&^<>=!~") return null
+        return last.text
     }
 
     private fun SqlSourceScanner.tableReferences(
@@ -149,10 +160,19 @@ internal object SourceSqlFactsExtractor {
         sourcePatterns: SqlDialectSourcePatterns,
     ): List<SqlTableReferenceFacts> {
         val references = mutableListOf<SqlTableReferenceFacts>()
+        val terms = statementTokens.map { it.normalizedText }
         statementTokens.forEachIndexed { index, token ->
             if (!token.isKeyword("from") && !token.isKeyword("join")) return@forEachIndexed
             if (parenthesisDepthAt(token.startOffset) != 0) return@forEachIndexed
-            val boundary = firstReferenceBoundaryAfter(statementTokens, index + 1, range.endOffset, sourcePatterns)
+            var boundary = range.endOffset
+            for (next in index + 1 until statementTokens.size) {
+                val offset = statementTokens[next].startOffset
+                if (parenthesisDepthAt(offset) != 0) continue
+                if (sourcePatterns.matches(TableReferenceBoundary, terms.subList(next, terms.size))) {
+                    boundary = offset
+                    break
+                }
+            }
             references += tableReferencesAfterKeyword(token.endOffset, boundary, sourcePatterns)
         }
         return references
@@ -173,7 +193,8 @@ internal object SourceSqlFactsExtractor {
         val open = nextSqlCharacterAfter(segment.startOffset)
         if (open?.value == '(' && open.offset < segment.endOffset) {
             val close = matchingClosingParenthesisOffset(open.offset) ?: return null
-            val alias = tokensIn(OffsetRange(close + 1, segment.endOffset)).aliasText(sourcePatterns)
+            val suffix = tokensIn(OffsetRange(close + 1, segment.endOffset))
+            val alias = suffix.singleOrNull()?.text ?: suffix.aliasText(content, sourcePatterns)
             return SqlTableReferenceFacts(
                 range = sourceRange(open.offset, segment.endOffset),
                 alias = alias,
@@ -186,7 +207,7 @@ internal object SourceSqlFactsExtractor {
         return SqlTableReferenceFacts(
             range = sourceRange(segment.startOffset, segment.endOffset),
             name = source.text,
-            alias = tokens.drop(1).aliasText(sourcePatterns),
+            alias = tokens.aliasText(content, sourcePatterns),
             subquery = false,
         )
     }
@@ -287,32 +308,6 @@ internal object SourceSqlFactsExtractor {
         while (end > start && this[end - 1].isWhitespace()) end--
         return if (start < end) OffsetRange(start, end) else null
     }
-
-    private fun SqlSourceScanner.firstReferenceBoundaryAfter(
-        tokens: List<SqlToken>,
-        startIndex: Int,
-        statementEnd: Int,
-        sourcePatterns: SqlDialectSourcePatterns,
-    ): Int {
-        val lookahead =
-            sourcePatterns
-                .patternsFor(TableReferenceBoundary)
-                .maxOfOrNull { pattern -> pattern.expression.parts.size }
-                ?: 1
-        return tokens
-            .asSequence()
-            .drop(startIndex)
-            .withIndex()
-            .firstOrNull { (relativeIndex, token) ->
-                token.startOffset < statementEnd &&
-                    parenthesisDepthAt(token.startOffset) == 0 &&
-                    sourcePatterns.matches(
-                        TableReferenceBoundary,
-                        tokens.normalizedTextsFrom(startIndex + relativeIndex, lookahead),
-                    )
-            }?.value?.startOffset
-            ?: statementEnd
-    }
 }
 
 private data class OffsetRange(
@@ -329,16 +324,10 @@ private data class SqlToken(
 }
 
 private fun SqlDialectSourcePatterns.matches(
-    role: dev.s7a.sqldelight.check.api.SqlDialectSourcePatternRole,
+    role: SqlDialectSourcePatternRole,
     token: SqlToken,
 ): Boolean =
     matches(role, listOf(token.normalizedText))
-
-private fun List<SqlToken>.normalizedTextsFrom(
-    index: Int,
-    limit: Int,
-): List<String> =
-    asSequence().drop(index).take(limit).map { token -> token.normalizedText }.toList()
 
 private data class SqlCharacter(
     val value: Char,
@@ -367,6 +356,7 @@ private class SqlSourceScanner(val content: String) {
 
         while (index < content.length) {
             val ch = content[index]
+            val quoteEnd = content.sqlQuotedEndAt(index)
             when {
                 ch == '-' && index + 1 < content.length && content[index + 1] == '-' -> {
                     depths[index] = parenDepth
@@ -397,56 +387,11 @@ private class SqlSourceScanner(val content: String) {
                         index++
                     }
                 }
-                ch == '\'' || ch == '"' -> {
-                    depths[index] = parenDepth
-                    val quote = ch
-                    index++
-                    while (index < content.length) {
+                quoteEnd != null -> {
+                    while (index < quoteEnd) {
                         depths[index] = parenDepth
                         if (content[index] == '\n') lineStartList.add(index + 1)
-                        if (content[index] == quote) {
-                            index++
-                            if (index < content.length && content[index] == quote) {
-                                depths[index] = parenDepth
-                                index++
-                            } else {
-                                break
-                            }
-                        } else {
-                            index++
-                        }
-                    }
-                }
-                ch == '`' -> {
-                    depths[index] = parenDepth
-                    index++
-                    while (index < content.length) {
-                        depths[index] = parenDepth
-                        if (content[index] == '\n') lineStartList.add(index + 1)
-                        if (content[index] == '`') {
-                            index++
-                            break
-                        }
                         index++
-                    }
-                }
-                ch == '[' -> {
-                    depths[index] = parenDepth
-                    index++
-                    while (index < content.length) {
-                        depths[index] = parenDepth
-                        if (content[index] == '\n') lineStartList.add(index + 1)
-                        if (content[index] == ']') {
-                            index++
-                            if (index < content.length && content[index] == ']') {
-                                depths[index] = parenDepth
-                                index++
-                            } else {
-                                break
-                            }
-                        } else {
-                            index++
-                        }
                     }
                 }
                 ch.isIdentifierStart() -> {
@@ -457,7 +402,9 @@ private class SqlSourceScanner(val content: String) {
                         depths[index] = parenDepth
                         index++
                     }
-                    tokenList.add(SqlToken(text = content.substring(start, index), startOffset = start, endOffset = index))
+                    if (content.getOrNull(start - 1) != ':' || content.getOrNull(start - 2) == ':') {
+                        tokenList.add(SqlToken(text = content.substring(start, index), startOffset = start, endOffset = index))
+                    }
                 }
                 ch == '(' -> {
                     depths[index] = parenDepth

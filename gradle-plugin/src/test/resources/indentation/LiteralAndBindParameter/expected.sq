@@ -1,0 +1,11 @@
+titles:
+SELECT
+    COALESCE(
+        NULLIF(
+            title,
+            ''
+        ),
+        :fallback
+    ) AS label,
+    author
+FROM books;

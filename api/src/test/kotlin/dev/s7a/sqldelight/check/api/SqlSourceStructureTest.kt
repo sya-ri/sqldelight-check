@@ -7,6 +7,46 @@ import kotlin.test.assertTrue
 
 class SqlSourceStructureTest {
     @Test
+    fun `recognizes quoted ranges without confusing binds and escaped delimiters`() {
+        for (quoted in listOf("'a''b'", "\"a\"\"b\"", "[a]]b]", "`name`", "\$\$text\$\$", "\$body\$\n'\n\$body\$")) {
+            assertEquals(quoted.length + 1, " $quoted,".sqlQuotedEndAt(1))
+        }
+        assertEquals(null, "\$1 = \$2".sqlQuotedEndAt(0))
+        assertEquals(null, "foo".sqlQuotedEndAt(3))
+        assertEquals(6, "\$\$open".sqlQuotedEndAt(0))
+    }
+
+    @Test
+    fun `inner clauses end before their own closing tokens`() {
+        val structure =
+            SqlSourceStructure.parse(
+                """
+                WITH a AS (SELECT id FROM first_table WHERE active),
+                     b AS (SELECT id FROM second_table WHERE visible)
+                SELECT CASE WHEN enabled THEN (SELECT id FROM a) END AS value
+                FROM b;
+                """.trimIndent(),
+            )
+
+        val clauses =
+            structure.blocks
+                .filter { it.kind == SqlSourceBlockKind.Clause }
+                .map { block -> structure.tokensInBlock(block).joinToString(" ") { it.token.text } }
+        assertEquals(
+            listOf(
+                "SELECT id", "FROM first_table", "WHERE active",
+                "SELECT id", "FROM second_table", "WHERE visible",
+                "SELECT CASE WHEN enabled THEN ( SELECT id FROM a ) END AS value",
+                "SELECT id", "FROM a", "FROM b ;",
+            ),
+            clauses,
+        )
+        val innerWhere = structure.blockStartingAt(SqlSourceBlockKind.Clause, "WHERE")
+        val firstCte = structure.blockStartingAt(SqlSourceBlockKind.Subquery, "(")
+        assertEquals(structure.blocks.indexOf(firstCte), innerWhere.parentBlockIndex)
+    }
+
+    @Test
     fun `tracks parenthesis nesting for table constraints`() {
         val structure =
             SqlSourceStructure.parse(
@@ -241,12 +281,14 @@ class SqlSourceStructureTest {
                 sourcePatterns = patterns,
             )
         val subquery = structure.blockStartingAt(SqlSourceBlockKind.Subquery, "{")
+        val innerSelect = structure.blockStartingAt(SqlSourceBlockKind.Clause, "SELECT", occurrence = 2)
         val injectedCase = structure.blockStartingAt(SqlSourceBlockKind.CaseExpression, "BEGIN")
 
         assertEquals(1, structure.context("SELECT", occurrence = 2).parenthesisDepth)
         assertEquals(1, structure.context("WHEN").caseDepth)
         assertEquals(1, structure.context("SELECT", occurrence = 3).statementIndex)
-        assertEquals(structure.blocks.indexOf(subquery), injectedCase.parentBlockIndex)
+        assertEquals(structure.blocks.indexOf(subquery), innerSelect.parentBlockIndex)
+        assertEquals(structure.blocks.indexOf(innerSelect), injectedCase.parentBlockIndex)
     }
 
     private fun SqlSourceStructure.context(

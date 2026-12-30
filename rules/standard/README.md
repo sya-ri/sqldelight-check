@@ -101,7 +101,7 @@ Examples below illustrate a single rule at a time.
 | [`standard:no-unbounded-select`](#standardno-unbounded-select) | On | Info | None | Warn on SQLDelight query `SELECT`s without a top-level `WHERE` or `LIMIT`. |
 | [`standard:no-unknown-qualifier`](#standardno-unknown-qualifier) | On | Warning | None | Disallow qualified column references whose qualifier is not visible in `FROM`. |
 | [`standard:no-unnecessary-statement-parentheses`](#standardno-unnecessary-statement-parentheses) | On | Warning | Unsafe | Disallow redundant parentheses around whole top-level `SELECT` statements. |
-| [`standard:no-unused-cte`](#standardno-unused-cte) | On | Warning | None | Disallow CTEs that are not referenced by the main query. |
+| [`standard:no-unused-cte`](#standardno-unused-cte) | On | Warning | None | Disallow CTEs that are never referenced later in the statement. |
 | [`standard:no-unused-join`](#standardno-unused-join) | On | Warning | None | Disallow JOIN sources that are not referenced by later qualified column reads. |
 | [`standard:no-update-all`](#standardno-update-all) | On | Error | None | Disallow `UPDATE` statements with obviously always-true `WHERE` predicates. |
 | [`standard:no-update-without-where`](#standardno-update-without-where) | On | Error | None | Disallow `UPDATE` statements without a top-level `WHERE`. |
@@ -285,9 +285,34 @@ WHERE active = 1
     );
 ```
 
-- Leading indentation is replaced with spaces.
-- Single-line statements are ignored.
-- Dialect source blocks determine nested statement, parenthesized expression, and `CASE` indentation.
+Closing parentheses and `END` align with the line that opens each block. The next column or
+clause resumes the enclosing indentation. In a SQLDelight statement group, member statements
+start one level inside the braces. Standalone single-line statements are ignored.
+
+```sql
+findItems:
+SELECT
+    COALESCE(
+        (SELECT MAX(price) FROM prices WHERE item_id = i.id),
+        :fallback
+    ) AS price,
+    i.name
+FROM items AS i
+WHERE EXISTS (
+    SELECT 1
+    FROM stock AS s
+    WHERE s.item_id = i.id
+        AND (
+            s.available
+            OR s.restocking
+        )
+)
+ORDER BY i.name;
+```
+
+Leading indentation uses spaces. Whitespace inside multiline literals is preserved.
+In a multiline `CREATE INDEX`, indent the `ON` line by one level. Its column list follows
+the same opening and closing parenthesis alignment as other expressions.
 
 ### `standard:require-column-alias-as`
 
@@ -311,7 +336,8 @@ FROM player;
 
 ### `standard:no-unused-cte`
 
-Reports `WITH name AS (...)` CTEs that are not referenced by the main query.
+Reports `WITH name AS (...)` CTEs that are never referenced by a later CTE or the main query.
+References in a separate statement do not count.
 
 **Invalid**
 
@@ -357,7 +383,8 @@ SELECT p.id
 FROM player AS p;
 ```
 
-- The rule checks table names and aliases only; it does not resolve whether the column itself exists.
+- The rule checks table names and aliases only. SQLDelight resolves column names.
+- An alias declared in a subquery is visible within that subquery and its nested queries.
 - Schema-qualified table references in `FROM` and `JOIN` are ignored.
 
 ### `standard:no-unused-join`
@@ -617,6 +644,9 @@ SELECT * FROM player;
 Reports adjacent top-level SQLDelight statements that are not separated by a
 blank line.
 
+A named group enclosed in braces counts as one top-level statement. Its members
+can follow each other without blank lines.
+
 SQLDelight files commonly mix schema declarations, migrations, and generated
 query declarations. Keeping statement boundaries visually separated makes the
 generated API surface easier to scan and keeps diffs stable when new statements
@@ -811,7 +841,8 @@ SELECT id,
 FROM player;
 ```
 
-- Provides an unsafe fix that moves the leading comma to the previous line.
+- The unsafe fix places the comma after the preceding expression, before any trailing comment.
+  If the comma was alone on its line, the fix removes that line.
 - Single-line SQL is accepted.
 - Skips comments, string literals, and quoted identifiers.
 
@@ -843,7 +874,7 @@ SELECT
 FROM player;
 ```
 
-- Provides an unsafe fix that moves leading SELECT list commas to the previous line.
+- The unsafe fix places the comma before any trailing comment on the preceding result expression.
 - Single-line `SELECT` lists are accepted.
 - Skips comments, string literals, and quoted identifiers.
 
@@ -1177,7 +1208,7 @@ WHERE score >=
   10;
 ```
 
-- Provides an unsafe fix that moves leading operators to the previous line.
+- The unsafe fix places the operator before any trailing comment on the preceding operand.
 - Single-line SQL is accepted.
 - Skips comments, string literals, and quoted identifiers.
 
@@ -1650,8 +1681,9 @@ GROUP BY name;
 
 Reports `ORDER BY` clauses that mix explicit and implicit sort directions.
 
-This rule follows the standard rule set's conservative SQL style. If one item specifies `ASC` or `DESC`, all items should do
-so; otherwise all items can rely on the default direction.
+If one item specifies `ASC` or `DESC`, all items should do so. Otherwise all items can rely on the default direction.
+Each subquery or window has its own ordering. The fix adds `ASC` after the complete expression,
+before any `NULLS FIRST` or `NULLS LAST` modifier and before trailing comments.
 
 **Invalid**
 
@@ -1680,7 +1712,16 @@ FROM player
 ORDER BY name, score;
 ```
 
-- Skips comments, string literals, and quoted identifiers.
+```sql
+SELECT
+    ROW_NUMBER() OVER (
+        ORDER BY
+            score DESC,
+            COALESCE(name, 'unknown') ASC NULLS LAST
+    ) AS position,
+    id
+FROM player;
+```
 
 ### `standard:consistent-set-operation-column-count`
 
@@ -1804,9 +1845,11 @@ FROM player;
 Reports multiline `SELECT` lists that do not put every result expression on its
 own line.
 
-Single-line `SELECT` lists are accepted. Once a result list becomes multiline,
-each top-level result expression should be line-addressable for stable diffs and
-reviews.
+Single-line `SELECT` lists are accepted. The rule checks each list independently,
+including lists without a `FROM` clause. `DISTINCT`, `DISTINCT ON (...)` and `ALL`
+stay with `SELECT` when targets move. A leading comma stays with its target until a comma
+position rule moves it. The same convention applies to `WITH`, `GROUP BY`, `ORDER BY` and
+`INSERT` lists.
 
 **Invalid**
 
@@ -1870,6 +1913,7 @@ LIMIT 10;
 ### `standard:cte-newline`
 
 Reports multiline `WITH` clauses when a CTE definition does not start its own line after indentation.
+For recursive queries, `WITH RECURSIVE` stays together.
 
 **Invalid**
 
@@ -1903,7 +1947,7 @@ SELECT id FROM recent;
 ### `standard:join-newline`
 
 Reports top-level `JOIN` clauses in multiline statements when the join clause does not start its own line after
-indentation.
+indentation. Join modifiers move together, including `LEFT OUTER JOIN`.
 
 **Invalid**
 
@@ -2241,6 +2285,7 @@ Reports SQLDelight statement blocks that do not end with `;`.
 
 For `.sqm` files, the rule checks migration statements. For `.sq` files, the rule uses SQLDelight labels and conservative
 statement starts to avoid treating import lines or text inside strings as SQL statements.
+In a named group, each member statement ends with `;` and the closing brace stands alone.
 
 **Invalid**
 
@@ -2516,6 +2561,7 @@ FROM player;
 
 Reports `WHERE`, `HAVING`, and join `ON` predicates that mix same-level `AND`
 and `OR` operators without explicit parentheses.
+Each parenthesized group and each subquery is checked separately.
 
 SQL precedence makes `AND` bind more tightly than `OR`, but indentation alone
 can make the intended grouping hard to review. This rule requires grouping to be
@@ -2913,7 +2959,7 @@ FROM player;
 
 - Applies only to `.sq` files.
 - Excludes schema statements such as `CREATE TABLE`.
-- Accepts statements inside grouped SQLDelight blocks.
+- A single label covers every statement in a grouped SQLDelight block, up to the closing `}`.
 
 ### `standard:grouped-statement-has-single-purpose`
 

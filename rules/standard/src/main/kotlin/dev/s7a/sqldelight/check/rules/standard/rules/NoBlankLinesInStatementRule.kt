@@ -27,30 +27,26 @@ public class NoBlankLinesInStatementRule : Rule {
         val lines = content.linesWithRanges()
         var statementStartOffset = 0
 
-        content.topLevelSemicolonOffsets().forEach { semicolonOffset ->
-            val statementLines = lines.statementLines(statementStartOffset, semicolonOffset)
+        content.statementEndOffsets(includeGroupMembers = true).forEach { endOffset ->
+            val statementLines = lines.statementLines(statementStartOffset, endOffset)
             statementLines.reportBlankLineRuns(content, context, reporter, defaultSeverity)
-            statementStartOffset = semicolonOffset + 1
+            statementStartOffset = endOffset + 1
         }
     }
 }
 
 private fun List<LineInfo>.statementLines(
     startOffset: Int,
-    semicolonOffset: Int,
+    endOffset: Int,
 ): List<LineInfo> {
-    val semicolonLine = lineContaining(semicolonOffset) ?: return emptyList()
+    val endLine = lineContaining(endOffset) ?: return emptyList()
+    val startLine = lineContaining(startOffset) ?: return emptyList()
     val firstContentLine =
-        firstOrNull { line ->
+        subList(startLine.number - 1, endLine.number).firstOrNull { line ->
             line.hasContentAtOrAfter(startOffset) &&
-                line.startOffset <= semicolonOffset &&
-                line.text.isNotBlank() &&
                 !line.isSqlDelightLabel()
         } ?: return emptyList()
-    return filter { line ->
-        line.number >= firstContentLine.number &&
-            line.number <= semicolonLine.number
-    }
+    return subList(firstContentLine.number - 1, endLine.number)
 }
 
 private fun List<LineInfo>.reportBlankLineRuns(
@@ -61,13 +57,13 @@ private fun List<LineInfo>.reportBlankLineRuns(
 ) {
     var index = 1
     while (index < lastIndex) {
-        if (!this[index].text.isBlank()) {
+        if (!this[index].isBlank) {
             index++
             continue
         }
 
         val runStart = index
-        while (index < lastIndex && this[index].text.isBlank()) {
+        while (index < lastIndex && this[index].isBlank) {
             index++
         }
 

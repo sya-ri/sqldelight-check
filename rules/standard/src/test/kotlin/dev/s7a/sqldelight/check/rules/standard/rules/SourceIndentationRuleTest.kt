@@ -5,6 +5,251 @@ import kotlin.test.assertEquals
 
 class SourceIndentationRuleTest {
     @Test
+    fun `restores column and statement indentation after references and index expressions`() {
+        assertIndentation(
+            """
+            CREATE TABLE notes (
+                id INTEGER PRIMARY KEY,
+                parent_id INTEGER
+                    REFERENCES notes (id)
+                    ON DELETE CASCADE
+                    ON UPDATE CASCADE,
+                title TEXT
+            );
+
+            CREATE UNIQUE INDEX notes_by_title
+                ON notes (
+                    LOWER(
+                        title
+                    ),
+                    parent_id
+                )
+            WHERE title IS NOT NULL;
+
+            SELECT id
+            FROM notes;
+            """,
+        )
+    }
+
+    @Test
+    fun `aligns window clauses and resets before a write following a CTE`() {
+        assertIndentation(
+            """
+            WITH ranked AS (
+                SELECT
+                    id,
+                    ROW_NUMBER() OVER (
+                        PARTITION BY kind
+                        ORDER BY
+                            created_at DESC,
+                            id ASC
+                        ROWS BETWEEN 1 PRECEDING AND CURRENT ROW
+                    ) AS position,
+                    name
+                FROM items
+            )
+            INSERT INTO results (id, name)
+            SELECT id, name
+            FROM ranked
+            WHERE position = 1;
+            """,
+        )
+    }
+
+    @Test
+    fun `restores indentation after column checks without treating values as constraints`() {
+        assertIndentation(
+            """
+            CREATE TABLE items (
+                id INTEGER PRIMARY KEY,
+                price INTEGER
+                    CHECK (
+                        price IS NULL
+                            OR price >= 0
+                    ),
+                title TEXT
+            );
+
+            SELECT
+                COALESCE(
+                    price,
+                    NULL
+                ) AS cost
+            FROM items;
+            """,
+        )
+    }
+
+    @Test
+    fun `closing parentheses return to the level of the line that opened them`() {
+        assertIndentation(
+            """
+            findBooks:
+            SELECT
+                COALESCE(
+                    NULLIF(
+                        title,
+                        ''
+                    ),
+                    :fallback
+                ) AS display_title,
+                "order"
+            FROM books
+            WHERE (
+                status = :status
+                OR (
+                    status IS NULL
+                    AND visible = 1
+                )
+            )
+                AND (
+                    price > :price
+                    OR price IS NULL
+                )
+            ORDER BY title;
+            """,
+        )
+    }
+
+    @Test
+    fun `nested subqueries restore the enclosing select predicate and next statement`() {
+        assertIndentation(
+            """
+            findItems:
+            SELECT
+                (
+                    SELECT MAX(price)
+                    FROM prices
+                    WHERE item_id = i.id
+                ) AS price,
+                i.name
+            FROM (
+                SELECT id, name
+                FROM (
+                    SELECT id, name
+                    FROM items
+                ) AS source
+                WHERE active = 1
+            ) AS i
+            WHERE EXISTS (
+                SELECT 1
+                FROM details AS d
+                WHERE d.item_id = i.id
+                    AND EXISTS (
+                        SELECT 1
+                        FROM tags
+                        WHERE detail_id = d.id
+                    )
+            )
+                AND i.id > :after
+            ORDER BY i.name;
+
+            findAll:
+            SELECT id
+            FROM items;
+            """,
+        )
+    }
+
+    @Test
+    fun `nested case expressions return to each case and then the select list`() {
+        assertIndentation(
+            """
+            SELECT
+                CASE
+                    WHEN enabled
+                    THEN
+                        CASE
+                            WHEN archived
+                            THEN 'archived'
+                            ELSE 'active'
+                        END
+                    ELSE 'disabled'
+                END AS state,
+                name
+            FROM items;
+            """,
+        )
+    }
+
+    @Test
+    fun `keeps sibling CTEs aligned and restores the outer statement`() {
+        assertIndentation(
+            """
+            WITH
+                first_set AS (
+                    SELECT id
+                    FROM items
+                ),
+                second_set AS (
+                    SELECT id
+                    FROM first_set
+                )
+            SELECT id
+            FROM second_set;
+            """,
+        )
+    }
+
+    @Test
+    fun `indents grouped statements and resets after the closing brace`() {
+        assertIndentation(
+            """
+            saveAndRead {
+                INSERT INTO items (
+                    id,
+                    name
+                )
+                VALUES (
+                    :id,
+                    COALESCE(
+                        :name,
+                        'unknown'
+                    )
+                );
+                SELECT id
+                FROM items
+                WHERE id = :id;
+            }
+
+            readAll:
+            SELECT id
+            FROM items;
+            """,
+        )
+    }
+
+    @Test
+    fun `does not reindent text inside multiline literals and comments`() {
+        val sql =
+            """
+            SELECT
+                'first line
+            :not_a_bind
+            ''quoted''
+            last line' AS note,
+                /* (
+            :not_a_bind
+            ) */
+                :value AS value
+            FROM items;
+            """.asSqlDelightFile()
+
+        SourceIndentationRule().assertDiagnosticCount(sql, 0)
+    }
+
+    private fun assertIndentation(sql: String) {
+        val expected = sql.asSqlDelightFile()
+        val rule = SourceIndentationRule()
+        val unindented = expected.lines().joinToString("\n") { it.trimStart() }
+        assertEquals(expected, rule.applyAllFixes(unindented))
+        val overindented = expected.lines().joinToString("\n") { if (it.isBlank()) it else "\t    $it" }
+        assertEquals(expected, rule.applyAllFixes(overindented))
+        rule.assertDiagnosticCount(expected, 0)
+    }
+
+    @Test
     fun `fixes indentation for complex multiline query layout`() {
         val input =
             """

@@ -5,6 +5,18 @@ import kotlin.test.assertEquals
 
 class RequireResultColumnAliasRuleTest {
     @Test
+    fun `AS inside a cast or subquery does not alias the containing expression`() {
+        RequireResultColumnAliasRule().assertDiagnosticCount(
+            """
+            SELECT CAST(i.id AS TEXT), (SELECT MAX(t.price) AS high FROM tags AS t),
+                COALESCE(i.price, 0) price, i.id, COUNT(*) AS "total"
+            FROM items AS i;
+            """.asSqlDelightFile(),
+            2,
+        )
+    }
+
+    @Test
     fun `reports computed result column without alias`() {
         val diagnostics =
             RequireResultColumnAliasRule().diagnostics(

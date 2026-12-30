@@ -77,8 +77,14 @@ To make a single exception, use a [SQL comment or baseline](./suppressions.md).
 ## Fixes
 
 Run `./gradlew sqldelightFix` with a clean working tree so you can inspect the changes.
-The task takes the first permitted fix for each diagnostic and skips invalid or overlapping edits.
-Safe edits include adding a final newline and removing trailing whitespace.
+The task takes the first permitted fix for each diagnostic. Edits that fall between two changes in
+the same fix can still be applied. For example, a function call can lose its extra spaces while
+the surrounding `SELECT` list moves to separate lines.
+
+On changed files, the task recalculates indentation after line breaks move and retries conflicting
+standard rules once. This step applies only safe fixes and respects your rule settings and suppressions.
+The [source indentation rule](./rules/standard.md#standardsource-indentation) uses four spaces per level
+by default. Invalid or conflicting edits can still be skipped.
 
 Review the **Unsafe** entries in the [rule index](./rules/) before enabling the following setting.
 For example, rewriting keyword case can change an identifier that happens to look like a keyword.

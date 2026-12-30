@@ -8,6 +8,24 @@ import kotlin.test.assertTrue
 
 class SqlDialectSourcePatternExpressionTest {
     @Test
+    fun `role and source token matching agree for alternatives and optional leading terms`() {
+        val role = SqlDialectSourcePatternRole.ClauseBoundary
+        val alternatives = SqlDialectSourcePattern.parse("{LEFT|RIGHT} [OUTER] JOIN", role)
+        val optional = SqlDialectSourcePattern.parse("[NATURAL] JOIN", role)
+        for (patterns in listOf(setOf(alternatives), setOf(alternatives, optional))) {
+            val dialect = SqlDialectSourcePatterns(patterns)
+            for (sql in listOf("Left Outer Join", "RIGHT JOIN", "JOIN", "NATURAL JOIN", "OTHER")) {
+                val terms = sql.split(" ")
+                val expected = patterns.mapNotNull { it.expression.matchPrefix(terms) }.maxOrNull()
+                assertEquals(expected, dialect.matchPrefix(role, terms), sql)
+                assertEquals(expected, SqlSourceStructure.parse(sql, dialect).tokens.first().matchLength(role), sql)
+            }
+        }
+        val optionalOnly = SqlDialectSourcePatterns(setOf(SqlDialectSourcePattern.parse("[ONLY]", role)))
+        assertEquals(0, optionalOnly.matchPrefix(role, emptyList()))
+    }
+
+    @Test
     fun `parses required optional and alternative pattern parts`() {
         val expression = SqlDialectSourcePatternExpression.parse("FETCH {FIRST|NEXT} [ROW]")
 

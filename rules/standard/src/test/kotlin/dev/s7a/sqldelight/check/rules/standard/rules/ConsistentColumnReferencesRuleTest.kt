@@ -5,6 +5,17 @@ import kotlin.test.assertEquals
 
 class ConsistentColumnReferencesRuleTest {
     @Test
+    fun `keeps comments and nested commas out of the reference list`() {
+        ConsistentColumnReferencesRule().assertDiagnosticCount(
+            """
+            SELECT id, name FROM items
+            ORDER BY 1 DESC /* priority */, COALESCE(name, 'untitled') ASC;
+            """.asSqlDelightFile(),
+            1,
+        )
+    }
+
+    @Test
     fun `reports group by clauses that mix ordinal and named references`() {
         val diagnostics =
             ConsistentColumnReferencesRule().diagnostics(

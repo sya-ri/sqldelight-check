@@ -6,6 +6,18 @@ import kotlin.test.assertEquals
 
 class NoImplicitCrossJoinCommaRuleTest {
     @Test
+    fun `does not use the commas of a sibling subquery as FROM separators`() {
+        NoImplicitCrossJoinCommaRule().assertDiagnosticCount(
+            """
+            WITH ids AS (SELECT id FROM items),
+                 pairs AS (SELECT id, name FROM tags)
+            SELECT name FROM pairs;
+            """.asSqlDelightFile(),
+            0,
+        )
+    }
+
+    @Test
     fun `reports comma-separated from sources`() {
         val content =
             """

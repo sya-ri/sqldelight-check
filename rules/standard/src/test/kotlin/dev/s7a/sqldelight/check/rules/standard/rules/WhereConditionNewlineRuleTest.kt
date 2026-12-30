@@ -6,6 +6,20 @@ import kotlin.test.assertEquals
 
 class WhereConditionNewlineRuleTest {
     @Test
+    fun `does not join predicates from sibling subqueries or split a CASE condition`() {
+        WhereConditionNewlineRule().assertDiagnosticCount(
+            """
+            SELECT id
+            FROM items
+            WHERE EXISTS (SELECT 1 FROM tags WHERE active AND visible)
+                AND EXISTS (SELECT 1 FROM categories WHERE archived OR hidden)
+                AND CASE WHEN a AND b THEN 1 ELSE 0 END = 1;
+            """.asSqlDelightFile(),
+            0,
+        )
+    }
+
+    @Test
     fun `reports boolean operators sharing a line with predicates`() {
         val content =
             """

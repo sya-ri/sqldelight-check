@@ -26,6 +26,7 @@ public class NoTabIndentationRule : Rule {
     ) {
         val content = context.file.content
         content.linesWithRanges().forEach { line ->
+            if (line.startsInsideLiteralOrComment) return@forEach
             val indentation = line.text.takeWhile { character -> character == ' ' || character == '\t' }
             if ('\t' !in indentation) return@forEach
 

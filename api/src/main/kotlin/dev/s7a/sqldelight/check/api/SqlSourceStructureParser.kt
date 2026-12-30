@@ -53,7 +53,7 @@ internal object SqlSourceStructureParser {
         normalizedTerms: List<String>,
     ): Set<SqlSourcePatternMatch> {
         val terms = normalizedTerms.subList(index, normalizedTerms.size)
-        return patterns
+        return candidates(terms)
             .mapNotNullTo(mutableSetOf()) { pattern ->
                 val length = pattern.expression.matchPrefix(terms) ?: return@mapNotNullTo null
                 SqlSourcePatternMatch(pattern = pattern, length = length)
@@ -226,12 +226,21 @@ private fun List<SqlSourceTokenContext>.addClauseBlocksTo(
     clauseStartRoles: Set<SqlDialectSourcePatternRole>,
 ) {
     val starts = clauseStarts(clauseStartRoles)
-    starts.forEachIndexed { index, start ->
+    // A closing token still has the depth of the contents it closes. It ends
+    // an inner clause even if a sibling subquery later uses the same depth.
+    val boundaries = BooleanArray(size)
+    blocks.forEach { block ->
+        if (block.kind != SqlSourceBlockKind.Statement) {
+            boundaries[block.endTokenIndex - 1] = true
+        }
+    }
+    starts.forEach { start -> boundaries[start.context.index] = true }
+    starts.forEach { start ->
         blocks +=
             PendingSqlSourceBlock(
                 kind = SqlSourceBlockKind.Clause,
                 startTokenIndex = start.context.index,
-                endTokenIndex = clauseEndTokenIndex(start, starts, index + 1),
+                endTokenIndex = clauseEndTokenIndex(start.context, boundaries),
                 sourcePatternMatch = start.match,
             )
     }
@@ -275,28 +284,17 @@ private fun SqlSourcePatternMatch.hasAnyRole(targetRoles: Set<SqlDialectSourcePa
 }
 
 private fun List<SqlSourceTokenContext>.clauseEndTokenIndex(
-    start: SqlSourceClauseStart,
-    starts: List<SqlSourceClauseStart>,
-    nextStartIndex: Int,
+    start: SqlSourceTokenContext,
+    boundaries: BooleanArray,
 ): Int {
-    for (index in nextStartIndex..<starts.size) {
-        val candidate = starts[index]
-        if (candidate.context.isSameBlockLevelAs(start.context)) {
-            return candidate.context.index
-        }
-    }
-    return statementEndTokenIndex(start.context.statementIndex)
-}
-
-private fun SqlSourceTokenContext.isSameBlockLevelAs(other: SqlSourceTokenContext): Boolean =
-    statementIndex == other.statementIndex &&
-        parenthesisDepth == other.parenthesisDepth &&
-        caseDepth == other.caseDepth
-
-private fun List<SqlSourceTokenContext>.statementEndTokenIndex(statementIndex: Int): Int {
-    forEach { context ->
-        if (context.statementIndex > statementIndex) {
-            return context.index
+    for (index in start.index + 1 until size) {
+        val candidate = this[index]
+        if (candidate.statementIndex != start.statementIndex) return index
+        if (boundaries[index] &&
+            candidate.parenthesisDepth == start.parenthesisDepth &&
+            candidate.caseDepth == start.caseDepth
+        ) {
+            return index
         }
     }
     return size
@@ -360,15 +358,12 @@ private fun String.sqlSourceTokens(): List<SqlSourceToken> =
     buildList {
         var index = 0
         while (index < length) {
+            val quotedEnd = sqlQuotedEndAt(index)
             index =
                 when {
+                    quotedEnd != null -> quotedEnd
                     startsWith("--", index) -> skipLineComment(index)
                     startsWith("/*", index) -> skipBlockComment(index)
-                    this@sqlSourceTokens[index] == '\'' -> skipSqlQuoted(index, '\'')
-                    this@sqlSourceTokens[index] == '"' -> skipSqlQuoted(index, '"')
-                    this@sqlSourceTokens[index] == '`' -> skipSqlQuoted(index, '`')
-                    this@sqlSourceTokens[index] == '[' -> skipSqlBracketQuoted(index)
-                    this@sqlSourceTokens[index] == '$' -> skipDollarQuoted(index) ?: readSymbol(this@sqlSourceTokens, index)
                     this@sqlSourceTokens.isNamedParameterStart(index) -> skipNamedParameter(index)
                     this@sqlSourceTokens[index].isIdentifierStart() -> readIdentifier(this@sqlSourceTokens, index)
                     this@sqlSourceTokens[index].isDigit() -> readNumber(this@sqlSourceTokens, index)
@@ -419,18 +414,6 @@ private fun String.skipLineComment(start: Int): Int {
 private fun String.skipBlockComment(start: Int): Int {
     val end = indexOf("*/", startIndex = start + 2)
     return if (end == -1) length else end + 2
-}
-
-private fun String.skipDollarQuoted(start: Int): Int? {
-    val endOfTag = indexOf('$', startIndex = start + 1)
-    if (endOfTag == -1) return null
-    val tag = substring(start + 1, endOfTag)
-    if (tag.isNotEmpty() && !tag.first().isIdentifierStart()) return null
-    if (tag.any { character -> !character.isIdentifierPart() }) return null
-
-    val delimiter = substring(start, endOfTag + 1)
-    val end = indexOf(delimiter, startIndex = endOfTag + 1)
-    return if (end == -1) length else end + delimiter.length
 }
 
 private fun String.isNamedParameterStart(index: Int): Boolean =

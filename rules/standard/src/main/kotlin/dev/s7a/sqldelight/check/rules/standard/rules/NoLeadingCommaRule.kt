@@ -1,13 +1,12 @@
 package dev.s7a.sqldelight.check.rules.standard.rules
 
-import dev.s7a.sqldelight.check.rule.api.rangeAtOffsets
-
 import dev.s7a.sqldelight.check.api.RuleDiagnostic
 import dev.s7a.sqldelight.check.api.RuleId
 import dev.s7a.sqldelight.check.api.Severity
 import dev.s7a.sqldelight.check.rule.api.DiagnosticReporter
 import dev.s7a.sqldelight.check.rule.api.Rule
 import dev.s7a.sqldelight.check.rule.api.RuleContext
+import dev.s7a.sqldelight.check.rule.api.rangeAtOffsets
 
 /**
  * Reports comma tokens that lead a line in multiline SQL.
@@ -37,7 +36,8 @@ public class NoLeadingCommaRule : Rule {
                         file = context.file,
                         range = content.rangeAtOffsets(comma.offset, comma.offset + 1),
                         database = context.database,
-                        fixes = listOf(content.moveLeadingTokenToPreviousLineFix(comma.offset, comma.offset + 1, "Move comma to previous line")),
+                        fixes =
+                            listOfNotNull(content.moveLeadingTokenToPreviousLineFix(comma.offset, comma.offset + 1, "Move comma to previous line")),
                     ),
                 )
             }

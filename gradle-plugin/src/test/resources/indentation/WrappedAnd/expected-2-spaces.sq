@@ -1,0 +1,13 @@
+visibleItems:
+SELECT id
+FROM items
+WHERE active = 1
+  AND (
+    price > :low
+    OR (
+      price IS NULL
+      AND deleted = 0
+    )
+  )
+  AND id > :after
+ORDER BY id;
