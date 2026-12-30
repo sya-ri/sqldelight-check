@@ -46,3 +46,29 @@ public fun String.skipSqlBracketQuoted(start: Int): Int {
     }
     return length
 }
+
+/**
+ * Returns the exclusive end offset of a string literal or quoted identifier
+ * starting at [start], or null when the character does not start a quoted range.
+ * Supports SQL quotes, bracketed names and PostgreSQL dollar-quoted strings.
+ * Unterminated ranges extend to the end of the source.
+ */
+public fun String.sqlQuotedEndAt(start: Int): Int? =
+    when (val quote = getOrNull(start)) {
+        '\'', '"', '`' -> skipSqlQuoted(start, quote)
+        '[' -> skipSqlBracketQuoted(start)
+        '$' -> skipDollarQuoted(start)
+        else -> null
+    }
+
+private fun String.skipDollarQuoted(start: Int): Int? {
+    val endOfTag = indexOf('$', startIndex = start + 1)
+    if (endOfTag == -1) return null
+    val tag = substring(start + 1, endOfTag)
+    if (tag.isNotEmpty() && tag.first() != '_' && !tag.first().isLetter()) return null
+    if (tag.any { character -> character != '_' && !character.isLetterOrDigit() }) return null
+
+    val delimiter = substring(start, endOfTag + 1)
+    val end = indexOf(delimiter, startIndex = endOfTag + 1)
+    return if (end == -1) length else end + delimiter.length
+}

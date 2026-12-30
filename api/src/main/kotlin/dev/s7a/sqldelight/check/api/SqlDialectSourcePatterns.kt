@@ -34,8 +34,8 @@ import dev.s7a.sqldelight.check.api.SqlDialectSourcePatternRole.SqlDelightMappab
 import dev.s7a.sqldelight.check.api.SqlDialectSourcePatternRole.SqlDelightStatementStart
 import dev.s7a.sqldelight.check.api.SqlDialectSourcePatternRole.StatementContinuation
 import dev.s7a.sqldelight.check.api.SqlDialectSourcePatternRole.StatementStart
-import dev.s7a.sqldelight.check.api.SqlDialectSourcePatternRole.TableReferenceBoundary
 import dev.s7a.sqldelight.check.api.SqlDialectSourcePatternRole.TableConstraintStart
+import dev.s7a.sqldelight.check.api.SqlDialectSourcePatternRole.TableReferenceBoundary
 import dev.s7a.sqldelight.check.api.SqlDialectSourcePatternRole.TransactionEndStatement
 import dev.s7a.sqldelight.check.api.SqlDialectSourcePatternRole.TransactionStartStatement
 
@@ -56,11 +56,28 @@ public class SqlDialectSourcePatterns(
     public val patterns: Set<SqlDialectSourcePattern> = SourceScannerDefault.patterns,
     public val blockPatterns: SqlDialectSourceBlockPatterns = SqlDialectSourceBlockPatterns.Default,
 ) {
+    // A required first word rules out most patterns for each SQL token. A
+    // custom pattern with an optional beginning can also match an empty prefix.
+    private val byFirstTerm: Map<String, List<SqlDialectSourcePattern>>? =
+        if (patterns.all { it.expression.parts.firstOrNull()?.optional == false }) {
+            patterns
+                .flatMap { pattern -> pattern.expression.parts.first().alternatives.map { it to pattern } }
+                .groupBy({ it.first }, { it.second })
+        } else {
+            null
+        }
+
+    internal fun candidates(terms: List<String>): Collection<SqlDialectSourcePattern> {
+        val index = byFirstTerm ?: return patterns
+        if (terms.isEmpty()) return emptyList()
+        return index[terms.first().lowercase()].orEmpty()
+    }
+
     public fun matchPrefix(
         role: SqlDialectSourcePatternRole,
         terms: List<String>,
     ): Int? =
-        patterns
+        candidates(terms)
             .asSequence()
             .filter { pattern -> role in pattern.roles }
             .mapNotNull { pattern -> pattern.expression.matchPrefix(terms) }
