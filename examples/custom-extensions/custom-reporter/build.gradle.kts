@@ -1,6 +1,6 @@
 plugins {
     `java-library`
-    kotlin("jvm") version "2.4.0"
+    kotlin("jvm") version "2.5.0"
 }
 
 group = "com.example"

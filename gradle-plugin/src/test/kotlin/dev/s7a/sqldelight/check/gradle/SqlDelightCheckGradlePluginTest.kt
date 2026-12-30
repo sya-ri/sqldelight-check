@@ -599,8 +599,8 @@ class SqlDelightCheckGradlePluginTest {
             testProject(
                 """
                 plugins {
-                    kotlin("jvm") version "2.4.0"
-                    id("app.cash.sqldelight") version "2.3.2"
+                    kotlin("jvm") version "2.5.0"
+                    id("app.cash.sqldelight") version "2.4.1"
                     id("dev.s7a.sqldelight.check")
                 }
 
@@ -613,12 +613,12 @@ class SqlDelightCheckGradlePluginTest {
                         create("PrimaryDatabase") {
                             packageName.set("com.example.primary")
                             srcDirs("src/main/primarysqldelight")
-                            dialect("app.cash.sqldelight:sqlite-3-38-dialect:2.3.2")
+                            dialect("app.cash.sqldelight:sqlite-3-38-dialect:2.4.1")
                         }
                         create("ReportingDatabase") {
                             packageName.set("com.example.reporting")
                             srcDirs("src/main/reportingsqldelight")
-                            dialect("app.cash.sqldelight:sqlite-3-38-dialect:2.3.2")
+                            dialect("app.cash.sqldelight:sqlite-3-38-dialect:2.4.1")
                         }
                     }
                 }
@@ -668,8 +668,8 @@ class SqlDelightCheckGradlePluginTest {
             import dev.s7a.sqldelight.check.api.Severity
 
             plugins {
-                kotlin("jvm") version "2.4.0"
-                id("app.cash.sqldelight") version "2.3.2"
+                kotlin("jvm") version "2.5.0"
+                id("app.cash.sqldelight") version "2.4.1"
                 id("dev.s7a.sqldelight.check")
             }
 
@@ -682,7 +682,7 @@ class SqlDelightCheckGradlePluginTest {
                     create("Database") {
                         packageName.set("com.example")
                         srcDirs("src/main/sqldelight")
-                        dialect("app.cash.sqldelight:sqlite-3-38-dialect:2.3.2")
+                        dialect("app.cash.sqldelight:sqlite-3-38-dialect:2.4.1")
                     }
                 }
             }
@@ -734,8 +734,8 @@ class SqlDelightCheckGradlePluginTest {
             import dev.s7a.sqldelight.check.api.Severity
 
             plugins {
-                kotlin("jvm") version "2.4.0"
-                id("app.cash.sqldelight") version "2.3.2"
+                kotlin("jvm") version "2.5.0"
+                id("app.cash.sqldelight") version "2.4.1"
                 id("dev.s7a.sqldelight.check")
             }
 
@@ -748,7 +748,7 @@ class SqlDelightCheckGradlePluginTest {
                     create("Database") {
                         packageName.set("com.example")
                         srcDirs("src/main/sqldelight")
-                        dialect("app.cash.sqldelight:sqlite-3-38-dialect:2.3.2")
+                        dialect("app.cash.sqldelight:sqlite-3-38-dialect:2.4.1")
                     }
                 }
             }
@@ -801,8 +801,8 @@ class SqlDelightCheckGradlePluginTest {
             """
 
             plugins {
-                kotlin("jvm") version "2.4.0"
-                id("app.cash.sqldelight") version "2.3.2"
+                kotlin("jvm") version "2.5.0"
+                id("app.cash.sqldelight") version "2.4.1"
                 id("dev.s7a.sqldelight.check")
             }
 
@@ -815,7 +815,7 @@ class SqlDelightCheckGradlePluginTest {
                     create("Database") {
                         packageName.set("com.example")
                         srcDirs("src/main/sqldelight")
-                        dialect("app.cash.sqldelight:sqlite-3-38-dialect:2.3.2")
+                        dialect("app.cash.sqldelight:sqlite-3-38-dialect:2.4.1")
                     }
                 }
             }
@@ -936,8 +936,8 @@ class SqlDelightCheckGradlePluginTest {
                 import dev.s7a.sqldelight.check.api.Severity
 
                 plugins {
-                    kotlin("jvm") version "2.4.0"
-                    id("app.cash.sqldelight") version "2.3.2"
+                    kotlin("jvm") version "2.5.0"
+                    id("app.cash.sqldelight") version "2.4.1"
                     id("dev.s7a.sqldelight.check")
                 }
 
@@ -950,7 +950,7 @@ class SqlDelightCheckGradlePluginTest {
                         create("Database") {
                             packageName.set("com.example")
                             srcDirs("src/main/sqldelight")
-                            dialect("app.cash.sqldelight:sqlite-3-38-dialect:2.3.2")
+                            dialect("app.cash.sqldelight:sqlite-3-38-dialect:2.4.1")
                         }
                     }
                 }
@@ -1175,8 +1175,8 @@ class SqlDelightCheckGradlePluginTest {
             testProject(
                 """
                 plugins {
-                    kotlin("jvm") version "2.4.0"
-                    id("app.cash.sqldelight") version "2.3.2"
+                    kotlin("jvm") version "2.5.0"
+                    id("app.cash.sqldelight") version "2.4.1"
                     id("dev.s7a.sqldelight.check")
                 }
 
@@ -1189,7 +1189,7 @@ class SqlDelightCheckGradlePluginTest {
                         create("Database") {
                             packageName.set("com.example")
                             srcDirs("src/main/sqldelight")
-                            dialect("app.cash.sqldelight:sqlite-3-38-dialect:2.3.2")
+                            dialect("app.cash.sqldelight:sqlite-3-38-dialect:2.4.1")
                         }
                     }
                 }
@@ -1417,7 +1417,7 @@ class SqlDelightCheckGradlePluginTest {
      * Returns a build script with SQLDelight configured for the functional test project.
      */
     private fun sqlDelightBuildScript(
-        sqlDelightVersion: String = "2.3.2",
+        sqlDelightVersion: String = "2.4.1",
         extraRepositories: String = "",
         extraImports: String = "",
         extraConfiguration: String = "",
@@ -1426,7 +1426,7 @@ class SqlDelightCheckGradlePluginTest {
         $extraImports
 
         plugins {
-            kotlin("jvm") version "2.4.0"
+            kotlin("jvm") version "2.5.0"
             id("app.cash.sqldelight") version "$sqlDelightVersion"
             id("dev.s7a.sqldelight.check")
         }
@@ -1539,7 +1539,7 @@ class SqlDelightCheckGradlePluginTest {
         private const val EMPTY_SARIF_REPORT =
             """{"version":"2.1.0","${'$'}schema":"https://json.schemastore.org/sarif-2.1.0.json","runs":[{"tool":{"driver":{"name":"sqldelight-check","semanticVersion":"0.1.1","rules":[]}},"results":[]}]}"""
 
-        val stableSqlDelight2Versions = listOf("2.0.0", "2.0.2", "2.1.0", "2.2.1", "2.3.1", "2.3.2")
+        val stableSqlDelight2Versions = listOf("2.0.0", "2.0.2", "2.1.0", "2.2.1", "2.3.1", "2.3.2", "2.4.0", "2.4.1")
         val snapshotSqlDelight2Versions = listOf("2.4.0-SNAPSHOT")
         val verifySnapshots = System.getProperty("sqldelightCheck.verifySnapshots").toBoolean()
 

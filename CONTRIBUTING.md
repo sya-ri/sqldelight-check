@@ -24,7 +24,7 @@ Edit guides in `docs/`. For a built-in rule, update the corresponding `rules/<se
 and example along with the provider. The site builds its rule index from those sources.
 Edit [core/README.md](core/README.md) for suppressions and baselines. The changelog comes from [CHANGELOG.md](CHANGELOG.md).
 
-Use Node.js 24 and the pnpm version in `package.json`. From the project root, run these commands to edit the guides.
+Use Node.js 26 and the pnpm version in `package.json`. From the project root, run these commands to edit the guides.
 
 ```sh
 pnpm install --frozen-lockfile --ignore-scripts
@@ -70,7 +70,7 @@ Use the Gradle wrapper:
 Run Qodana locally with the repository `qodana.yaml` configuration:
 
 ```shell
-docker run -it -v "$PWD":/data/project jetbrains/qodana-jvm-community:2026.1
+docker run -it -v "$PWD":/data/project jetbrains/qodana-jvm-community:2026.3
 ```
 
 The CI workflow also runs Qodana on pull requests and pushes to `main` with `JetBrains/qodana-action` and the
