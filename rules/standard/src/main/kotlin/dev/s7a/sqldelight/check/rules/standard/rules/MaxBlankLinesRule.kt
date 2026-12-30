@@ -28,13 +28,13 @@ public class MaxBlankLinesRule : Rule {
         val lines = content.linesWithRanges()
         var index = 0
         while (index < lines.size) {
-            if (!lines[index].text.isBlank()) {
+            if (!lines[index].isBlank) {
                 index++
                 continue
             }
 
             val runStart = index
-            while (index < lines.size && lines[index].text.isBlank()) {
+            while (index < lines.size && lines[index].isBlank) {
                 index++
             }
             val blankLineCount = index - runStart

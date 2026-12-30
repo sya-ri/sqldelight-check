@@ -24,58 +24,31 @@ public class ParameterNameMatchesColumnRule : Rule {
         if (context.file.kind != SourceFileKind.Query) return
 
         val content = context.file.content
-        content.namedParametersWithColon().forEach { parameter ->
-            val equals = content.previousSqlCharacterBefore(parameter.colonOffset)
-            if (equals?.value != '=') return@forEach
-            val column = content.sqlTokens().takeWhile { token -> token.endOffset <= equals.offset }.lastOrNull() ?: return@forEach
-            val expected = column.text.substringAfterLast('.').toLowerCamelFromSnake()
-            if (expected == parameter.name) return@forEach
+        val tokens = context.sourceStructure.tokens
+        for (index in 1 until tokens.size) {
+            val equals = tokens[index].token
+            if (equals.text != "=") continue
+            val column = tokens[index - 1].token
+            if (!column.text.first().isIdentifierStart()) continue
+            if (content.skipWhitespaceAndComments(column.endOffset, equals.startOffset) != equals.startOffset) continue
+            val colon = content.skipWhitespaceAndComments(equals.endOffset, content.length)
+            if (content.getOrNull(colon) != ':') continue
+            (val text, val startOffset, val endOffset) = content.identifierTokenAt(colon + 1) ?: continue
+            val expected = column.text.toLowerCamelFromSnake()
+            if (expected == text) continue
 
             reporter.report(
                 RuleDiagnostic(
                     severity = defaultSeverity,
-                    message = "Parameter ':${parameter.name}' should match column '${column.text}' as ':$expected'.",
+                    message = "Parameter ':$text' should match column '${column.text}' as ':$expected'.",
                     file = context.file,
-                    range = content.rangeAtOffsets(parameter.nameStartOffset, parameter.nameEndOffset),
+                    range = content.rangeAtOffsets(startOffset, endOffset),
                     database = context.database,
                 ),
             )
         }
     }
 }
-
-private data class ColumnMatchingParameter(
-    val name: String,
-    val colonOffset: Int,
-    val nameStartOffset: Int,
-    val nameEndOffset: Int,
-)
-
-private fun String.namedParametersWithColon(): Sequence<ColumnMatchingParameter> =
-    sequence {
-        sqlCharacters().forEach { character ->
-            if (character.value != ':') return@forEach
-            if (getOrNull(character.offset + 1) == ':') return@forEach
-            val start = character.offset + 1
-            if (!getOrNull(start).isParameterNameStart()) return@forEach
-            var end = start + 1
-            while (getOrNull(end).isParameterNamePart()) {
-                end++
-            }
-            yield(
-                ColumnMatchingParameter(
-                    name = substring(start, end),
-                    colonOffset = character.offset,
-                    nameStartOffset = start,
-                    nameEndOffset = end,
-                ),
-            )
-        }
-    }
-
-private fun Char?.isParameterNameStart(): Boolean = this == '_' || this?.isLetter() == true
-
-private fun Char?.isParameterNamePart(): Boolean = this == '_' || this?.isLetterOrDigit() == true
 
 private fun String.toLowerCamelFromSnake(): String {
     val parts = split('_').filter { part -> part.isNotEmpty() }

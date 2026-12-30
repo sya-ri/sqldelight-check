@@ -1,5 +1,6 @@
 package dev.s7a.sqldelight.check.rules.standard.rules
 
+import dev.s7a.sqldelight.check.api.sqlQuotedEndAt
 import java.util.WeakHashMap
 
 internal data class LineInfo(
@@ -8,7 +9,13 @@ internal data class LineInfo(
     val endOffset: Int,
     val newlineEndOffset: Int,
     val text: String,
+    val startsInsideLiteralOrComment: Boolean,
+    val endsInsideLiteral: Boolean,
+    /** End of the last SQL token through this line, ignoring comments and whitespace. */
+    val lastCodeEndOffset: Int,
 ) {
+    val isBlank: Boolean get() = !startsInsideLiteralOrComment && text.isBlank()
+
     val firstNonWhitespaceOffset: Int? = run {
         val index = text.indexOfFirst { character -> character != ' ' && character != '\t' }
         if (index == -1) null else startOffset + index
@@ -25,8 +32,20 @@ private fun String.buildLinesWithRanges(): List<LineInfo> {
     val lines = mutableListOf<LineInfo>()
     var lineNumber = 1
     var lineStart = 0
+    var quoteEnd = 0
+    var commentEnd = 0
+    var lastCodeEndOffset = 0
+    var startsInsideLiteralOrComment = false
     var index = 0
     while (index < length) {
+        if (index >= quoteEnd && index >= commentEnd) {
+            when {
+                startsWith("--", index) -> commentEnd = skipLineComment(index)
+                startsWith("/*", index) -> commentEnd = skipBlockComment(index)
+                else -> quoteEnd = sqlQuotedEndAt(index) ?: index
+            }
+        }
+        if (index >= commentEnd && !this[index].isWhitespace()) lastCodeEndOffset = index + 1
         if (this[index] == '\n') {
             lines +=
                 LineInfo(
@@ -35,7 +54,11 @@ private fun String.buildLinesWithRanges(): List<LineInfo> {
                     endOffset = index,
                     newlineEndOffset = index + 1,
                     text = substring(lineStart, index),
+                    startsInsideLiteralOrComment = startsInsideLiteralOrComment,
+                    endsInsideLiteral = index < quoteEnd,
+                    lastCodeEndOffset = lastCodeEndOffset,
                 )
+            startsInsideLiteralOrComment = index < quoteEnd || index + 1 < commentEnd
             lineNumber++
             lineStart = index + 1
         }
@@ -49,6 +72,9 @@ private fun String.buildLinesWithRanges(): List<LineInfo> {
                 endOffset = length,
                 newlineEndOffset = length,
                 text = substring(lineStart, length),
+                startsInsideLiteralOrComment = startsInsideLiteralOrComment,
+                endsInsideLiteral = false,
+                lastCodeEndOffset = lastCodeEndOffset,
             )
     }
     return lines

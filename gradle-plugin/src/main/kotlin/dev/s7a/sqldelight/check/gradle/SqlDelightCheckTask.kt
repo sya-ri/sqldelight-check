@@ -21,10 +21,13 @@ import dev.s7a.sqldelight.check.reporter.api.Report
 import dev.s7a.sqldelight.check.reporter.api.ReportOutput
 import dev.s7a.sqldelight.check.rule.api.RuleDeprecation
 import dev.s7a.sqldelight.check.rule.api.RuleOptionDeprecation
+import dev.s7a.sqldelight.check.rule.api.RuleProvider
+import dev.s7a.sqldelight.check.rule.api.RuleSetProvider
 import java.io.File
 import java.io.OutputStream
 import java.nio.charset.StandardCharsets
 import java.nio.file.Path
+import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicInteger
@@ -141,16 +144,17 @@ public abstract class SqlDelightCheckTask : AbstractSqlDelightCheckBaseTask() {
         var result = runAnalysis(config, trace, ruleRegistry, analysisInputs)
 
         if (applyFixes.get()) {
-            val fixResult = applyDiagnosticFixes(result.diagnostics, config.allowUnsafeFixes)
-            if (fixResult.changedFiles > 0) {
-                logger.lifecycle("Applied sqldelight-check fixes to {} file(s).", fixResult.changedFiles)
+            (val changedFiles, val skippedReasons) =
+                applyDiagnosticFixes(result.diagnostics, analysisInputs, config, ruleRegistry, trace)
+            if (changedFiles > 0) {
+                logger.lifecycle("Applied sqldelight-check fixes to {} file(s).", changedFiles)
                 // Re-read file contents after fixes and re-analyze.
                 val refreshedInputs = buildAnalysisInputs(dialectRegistry)
                 result = runAnalysis(config, trace, ruleRegistry, refreshedInputs)
             }
-            if (fixResult.skippedReasons.isNotEmpty()) {
+            if (skippedReasons.isNotEmpty()) {
                 val skippedSummary =
-                    fixResult.skippedReasons.entries.joinToString(", ") { (reason, count) ->
+                    skippedReasons.entries.joinToString(", ") { [reason, count] ->
                         "${reason.logLabel()}=$count"
                     }
                 logger.lifecycle("Skipped sqldelight-check fixes: {}.", skippedSummary)
@@ -232,23 +236,23 @@ public abstract class SqlDelightCheckTask : AbstractSqlDelightCheckBaseTask() {
         if (!logLevel.logsRules) return
         val hitRuleIdsByFile = diagnosticRuleHitsByFile(diagnostics)
 
-        traces.forEach { trace ->
-            logger.lifecycle("sqldelight-check [{}] {} rules ({}):", trace.databaseName, trace.filePath, trace.ruleIds.size)
-            if (trace.ruleIds.isEmpty()) {
-                logger.lifecycle("sqldelight-check [{}]   - (none)", trace.databaseName)
+        traces.forEach { (val databaseName, val filePath, val ruleIds) ->
+            logger.lifecycle("sqldelight-check [{}] {} rules ({}):", databaseName, filePath, ruleIds.size)
+            if (ruleIds.isEmpty()) {
+                logger.lifecycle("sqldelight-check [{}]   - (none)", databaseName)
                 return@forEach
             }
 
             val hitRuleIds =
                 hitRuleIdsByFile[
                     FileRuleKey(
-                        databaseName = trace.databaseName,
-                        filePath = trace.filePath,
+                        databaseName = databaseName,
+                        filePath = filePath,
                     ),
                 ].orEmpty()
-            trace.ruleIds.forEach { ruleId ->
+            ruleIds.forEach { ruleId ->
                 val marker = if (ruleId.value in hitRuleIds) "x" else " "
-                logger.lifecycle("sqldelight-check [{}] - [{}] {}", trace.databaseName, marker, ruleId.value)
+                logger.lifecycle("sqldelight-check [{}] - [{}] {}", databaseName, marker, ruleId.value)
             }
         }
     }
@@ -264,7 +268,7 @@ public abstract class SqlDelightCheckTask : AbstractSqlDelightCheckBaseTask() {
                     .thenBy { entry -> entry.key.databaseName }
                     .thenBy { entry -> entry.key.ruleId.value },
             )
-            .forEach { (key, timing) ->
+            .forEach { [key, timing] ->
                 logger.lifecycle(
                     "sqldelight-check performance rule [{}] {} invocations={} total={} avg={} max={}",
                     key.databaseName,
@@ -284,7 +288,7 @@ public abstract class SqlDelightCheckTask : AbstractSqlDelightCheckBaseTask() {
                         .thenBy { entry -> entry.key.databaseName }
                         .thenBy { entry -> entry.key.phase.name },
                 )
-                .forEach { (key, timing) ->
+                .forEach { [key, timing] ->
                     logger.lifecycle(
                         "sqldelight-check performance phase [{}] {} invocations={} total={} avg={} max={}",
                         key.databaseName,
@@ -300,27 +304,65 @@ public abstract class SqlDelightCheckTask : AbstractSqlDelightCheckBaseTask() {
 
     private fun applyDiagnosticFixes(
         diagnostics: List<Diagnostic>,
-        allowUnsafe: Boolean,
+        inputs: List<AnalysisInput>,
+        config: CheckConfig,
+        registry: RuleRegistry,
+        trace: AnalysisTrace,
     ): FixApplySummary {
         val applier = FixApplier()
-        var changedFiles = 0
         val skippedReasons = linkedMapOf<FixSkipReason, Int>()
+        val originals = inputs.flatMap { it.files }.associateBy { it.path }
+        val changed = linkedMapOf<String, SourceFile>()
+        val indentationRule = QualifiedRuleId("standard:source-indentation")
+        val layoutRules = mutableSetOf(indentationRule)
         diagnostics
-            .filter { it.file != null }
-            .groupBy { it.file?.path.orEmpty() }
-            .forEach { (path, fileDiagnostics) ->
-                val file = resolveSourceFile(path) ?: return@forEach
-
-                val original = file.readText(StandardCharsets.UTF_8)
-                val result = applier.apply(original, fileDiagnostics, allowUnsafe)
+            .filter { it.fixes.isNotEmpty() }
+            .groupBy { it.file?.path }
+            .forEach { [path, fileDiagnostics] ->
+                if (path == null) return@forEach
+                val original = originals[path]?.content ?: return@forEach
+                val result = applier.apply(original, fileDiagnostics, config.allowUnsafeFixes)
                 result.skippedFixDetails.forEach { skippedFix ->
-                    skippedReasons[skippedFix.reason] = skippedReasons.getOrDefault(skippedFix.reason, 0) + 1
+                    if (skippedFix.reason == FixSkipReason.OverlappingCandidate && skippedFix.ruleId.ruleSetId.value == "standard") {
+                        layoutRules += skippedFix.ruleId
+                    } else {
+                        skippedReasons[skippedFix.reason] = skippedReasons.getOrDefault(skippedFix.reason, 0) + 1
+                    }
                 }
-                if (result.content == original) return@forEach
-
-                file.writeText(result.content, StandardCharsets.UTF_8)
-                changedFiles++
+                if (result.content != original) changed[path] = SourceFile(path, result.content)
             }
+        if (changed.isEmpty()) return FixApplySummary(0, skippedReasons)
+
+        // Newlines can move a whole block. Recompute its indentation and retry
+        // conflicting standard fixes once, using positions in the edited text.
+        val updatedInputs =
+            inputs.mapNotNull { input ->
+                val files = input.files.mapNotNull { changed[it.path] }
+                if (files.isEmpty()) null else AnalysisInput(input.database, files)
+            }
+        val layout =
+            SqlDelightCheckEngine().run(
+                inputs = updatedInputs,
+                ruleSetProviders = registry.providers().map { it.restrictTo(layoutRules) },
+                config = config,
+                trace = trace,
+            ).groupBy { it.file?.path }
+
+        var changedFiles = 0
+        changed.forEach { [path, source] ->
+            val file = resolveSourceFile(path) ?: return@forEach
+            // If the line also contains tabs, prefer the configured indentation
+            // over a fixed-width tab replacement at the same position.
+            val fixes = layout[path].orEmpty().sortedBy { it.ruleId != indentationRule }
+            val formatted = applier.apply(source.content, fixes, allowUnsafe = false).content
+            val original = originals.getValue(path).content
+            if (formatted == original) return@forEach
+            if (file.readText(StandardCharsets.UTF_8) != original) {
+                throw GradleException("SQLDelight source '$path' changed during analysis. Run sqldelightFix again.")
+            }
+            file.writeText(formatted, StandardCharsets.UTF_8)
+            changedFiles++
+        }
         return FixApplySummary(changedFiles = changedFiles, skippedReasons = skippedReasons)
     }
 
@@ -404,6 +446,18 @@ private data class AnalysisRunResult(
     val databaseCount: Int,
     val diagnostics: List<Diagnostic>,
 )
+
+// Keep the normal configuration, dialect refinements and suppressions in the
+// layout pass without re-running unrelated rules or third-party fixes.
+private fun RuleSetProvider.restrictTo(rules: Set<QualifiedRuleId>): RuleSetProvider =
+    object : RuleSetProvider by this {
+        override fun ruleProviders(): Set<RuleProvider> =
+            if (rules.any { it.ruleSetId == id }) {
+                this@restrictTo.ruleProviders().filterTo(linkedSetOf()) { QualifiedRuleId(id, it.create().id) in rules }
+            } else {
+                emptySet()
+            }
+    }
 
 private data class FixApplySummary(
     val changedFiles: Int,
@@ -573,7 +627,7 @@ private class TimingAggregate {
 }
 
 private fun Long.formatDuration(): String =
-    "%.3fms".format(java.util.Locale.ROOT, this / 1_000_000.0)
+    "%.3fms".format(Locale.ROOT, this / 1_000_000.0)
 
 private data class FileRuleTrace(
     val databaseName: String,
@@ -590,7 +644,7 @@ internal fun diagnosticRuleHitsByFile(diagnostics: List<Diagnostic>): Map<FileRu
                 filePath = diagnostic.file!!.path,
             )
         }
-        .mapValues { (_, fileDiagnostics) ->
+        .mapValues { [_, fileDiagnostics] ->
             fileDiagnostics.mapTo(linkedSetOf()) { diagnostic -> diagnostic.ruleId.value }
         }
 

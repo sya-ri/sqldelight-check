@@ -1,8 +1,8 @@
 package dev.s7a.sqldelight.check.rules.standard.rules
 
-import dev.s7a.sqldelight.check.api.RuleDiagnostic
 import dev.s7a.sqldelight.check.api.Fix
 import dev.s7a.sqldelight.check.api.FixSafety
+import dev.s7a.sqldelight.check.api.RuleDiagnostic
 import dev.s7a.sqldelight.check.api.RuleId
 import dev.s7a.sqldelight.check.api.Severity
 import dev.s7a.sqldelight.check.api.SourcePosition
@@ -25,14 +25,16 @@ public class NoTrailingWhitespaceRule : Rule {
         reporter: DiagnosticReporter,
     ) {
         context.file.content
-            .lineSequence()
-            .forEachIndexed { index, line ->
+            .linesWithRanges()
+            .forEach { (val number, val text, val endsInsideLiteral) ->
+                if (endsInsideLiteral) return@forEach
+                val line = text.removeSuffix("\r")
                 val trailingStart = line.indexOfLast { character -> character != ' ' && character != '\t' } + 1
-                if (trailingStart == line.length) return@forEachIndexed
+                if (trailingStart == line.length) return@forEach
                 val range =
                     SourceRange(
-                        start = SourcePosition(line = index + 1, column = trailingStart + 1),
-                        end = SourcePosition(line = index + 1, column = line.length + 1),
+                        start = SourcePosition(line = number, column = trailingStart + 1),
+                        end = SourcePosition(line = number, column = line.length + 1),
                     )
                 reporter.report(
                     RuleDiagnostic(

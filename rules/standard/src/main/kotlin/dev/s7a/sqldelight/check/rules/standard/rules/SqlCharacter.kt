@@ -1,27 +1,26 @@
 package dev.s7a.sqldelight.check.rules.standard.rules
 
-import dev.s7a.sqldelight.check.api.skipSqlBracketQuoted
-import dev.s7a.sqldelight.check.api.skipSqlQuoted
+import dev.s7a.sqldelight.check.api.sqlQuotedEndAt
 
 internal data class SqlCharacter(
     val value: Char,
     val offset: Int,
 )
 
-internal fun String.sqlCharacters(): Sequence<SqlCharacter> =
+/** [startOffset] must be a known SQL boundary outside any comment or quoted text. */
+internal fun String.sqlCharacters(startOffset: Int = 0): Sequence<SqlCharacter> =
     sequence {
-        var index = 0
+        var index = startOffset
         while (index < length) {
+            val current = this@sqlCharacters[index]
+            val quotedEnd = sqlQuotedEndAt(index)
             index =
                 when {
+                    quotedEnd != null -> quotedEnd
                     startsWith("--", index) -> skipLineComment(index)
                     startsWith("/*", index) -> skipBlockComment(index)
-                    this@sqlCharacters[index] == '\'' -> skipSqlQuoted(index, '\'')
-                    this@sqlCharacters[index] == '"' -> skipSqlQuoted(index, '"')
-                    this@sqlCharacters[index] == '`' -> skipSqlQuoted(index, '`')
-                    this@sqlCharacters[index] == '[' -> skipSqlBracketQuoted(index)
                     else -> {
-                        yield(SqlCharacter(value = this@sqlCharacters[index], offset = index))
+                        yield(SqlCharacter(current, index))
                         index + 1
                     }
                 }
@@ -29,19 +28,25 @@ internal fun String.sqlCharacters(): Sequence<SqlCharacter> =
     }
 
 internal fun String.statementEndAfter(offset: Int): Int =
-    sqlCharacters()
-        .firstOrNull { character -> character.offset >= offset && character.value == ';' }
+    sqlCharacters(offset)
+        .firstOrNull { character -> character.value == ';' }
         ?.offset
         ?: length
 
-internal fun String.topLevelSemicolonOffsets(): List<Int> {
+internal fun String.statementEndOffsets(includeGroupMembers: Boolean): List<Int> {
     var depth = 0
+    var inGroup = false
     val offsets = mutableListOf<Int>()
-    sqlCharacters().forEach { character ->
-        when (character.value) {
+    sqlCharacters().forEach { (val offset, val value) ->
+        when (value) {
             '(' -> depth++
             ')' -> depth = (depth - 1).coerceAtLeast(0)
-            ';' -> if (depth == 0) offsets += character.offset
+            '{' -> if (depth == 0) inGroup = true
+            '}' -> if (depth == 0 && inGroup) {
+                inGroup = false
+                offsets += offset
+            }
+            ';' -> if (depth == 0 && (!inGroup || includeGroupMembers)) offsets += offset
         }
     }
     return offsets
@@ -76,11 +81,11 @@ internal fun String.computeParenthesisDepths(): IntArray {
     val depths = IntArray(length + 1)
     var depth = 0
     var nextIndex = 0
-    sqlCharacters().forEach { character ->
-        while (nextIndex <= character.offset) {
+    sqlCharacters().forEach { (val offset, val value) ->
+        while (nextIndex <= offset) {
             depths[nextIndex++] = depth
         }
-        when (character.value) {
+        when (value) {
             '(' -> depth++
             ')' -> if (depth > 0) depth--
         }
@@ -98,8 +103,7 @@ internal fun String.previousSqlCharacterBefore(offset: Int): SqlCharacter? =
         .lastOrNull()
 
 internal fun String.nextSqlCharacterAfter(offset: Int): SqlCharacter? =
-    sqlCharacters()
-        .dropWhile { character -> character.offset < offset }
+    sqlCharacters(offset)
         .firstOrNull { character -> !character.value.isWhitespace() }
 
 internal fun String.matchingClosingParenthesisOffset(openOffset: Int): Int? {
@@ -118,14 +122,13 @@ private fun String.matchingClosingDelimiterOffset(
     if (getOrNull(openOffset) != open) return null
 
     var depth = 0
-    sqlCharacters()
-        .dropWhile { character -> character.offset < openOffset }
-        .forEach { character ->
-            when (character.value) {
+    sqlCharacters(openOffset)
+        .forEach { (val offset, val value) ->
+            when (value) {
                 open -> depth++
                 close -> {
                     depth--
-                    if (depth == 0) return character.offset
+                    if (depth == 0) return offset
                 }
             }
         }

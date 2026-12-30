@@ -6,6 +6,25 @@ import kotlin.test.assertEquals
 
 class JoinNewlineRuleTest {
     @Test
+    fun `keeps all join modifiers with the parenthesized source`() {
+        JoinNewlineRule().assertAllFixes(
+            """
+            SELECT a.id
+            FROM items AS a LEFT OUTER JOIN (
+                SELECT id FROM tags
+            ) AS t ON t.id = a.id;
+            """.asSqlDelightFile(),
+            """
+            SELECT a.id
+            FROM items AS a
+            LEFT OUTER JOIN (
+                SELECT id FROM tags
+            ) AS t ON t.id = a.id;
+            """.asSqlDelightFile(),
+        )
+    }
+
+    @Test
     fun `reports joins sharing a line with from source`() {
         val content =
             """

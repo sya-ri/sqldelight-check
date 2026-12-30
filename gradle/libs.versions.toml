@@ -1,13 +1,13 @@
 [versions]
-dokka = "2.2.0"
-gradlePluginPublish = "2.1.1"
-kotlin = "2.4.10"
-kover = "0.9.9"
-kotlinter = "5.6.0"
+dokka = "2.3.1"
+gradlePluginPublish = "2.2.1"
+kotlin = "2.5.0"
+kover = "0.9.11"
+kotlinter = "6.0.0"
 kotlinxHtml = "0.12.0"
-kotlinxSerialization = "1.11.0"
+kotlinxSerialization = "1.13.0"
 mavenPublish = "0.37.0"
-sqldelight = "2.3.2"
+sqldelight = "2.4.1"
 
 [plugins]
 dokka = { id = "org.jetbrains.dokka", version.ref = "dokka" }

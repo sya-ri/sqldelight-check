@@ -30,7 +30,7 @@ public class NoBlankLineAfterQueryLabelRule : Rule {
         val content = context.file.content
         val lines = content.linesWithRanges()
         lines.forEachIndexed { index, line ->
-            if (!line.isSqlDelightQueryLabel()) return@forEachIndexed
+            if (line.startsInsideLiteralOrComment || !line.isSqlDelightQueryLabel()) return@forEachIndexed
 
             val firstBodyLineIndex =
                 ((index + 1) until lines.size)

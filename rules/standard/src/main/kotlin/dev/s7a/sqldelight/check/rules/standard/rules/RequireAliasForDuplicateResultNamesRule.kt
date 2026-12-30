@@ -22,7 +22,7 @@ public class RequireAliasForDuplicateResultNamesRule : Rule {
         reporter: DiagnosticReporter,
     ) {
         val content = context.file.content
-        content.sourceSelectClauseTargets().forEach { clause ->
+        context.sourceSelectClauseTargets().forEach { clause ->
             val seen = mutableSetOf<String>()
             clause.targets.forEach { target ->
                 val visibleName = content.visibleResultName(target) ?: return@forEach
@@ -46,8 +46,8 @@ internal fun String.visibleResultName(target: SourceSelectTarget): String? {
     if (tokens.isEmpty()) return null
     if (tokens.size >= 2) {
         val previous = tokens[tokens.lastIndex - 1]
-        val last = tokens.last()
-        if (previous.isTerm(SqlDialectSourceTerm.As) || previous.endOffset < last.startOffset) return last.text
+        (val text, val startOffset) = tokens.last()
+        if (previous.isTerm(SqlDialectSourceTerm.As) || previous.endOffset < startOffset) return text
     }
     return tokens.last().text.takeUnless { name -> name == "*" }
 }

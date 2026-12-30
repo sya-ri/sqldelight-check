@@ -1,25 +1,60 @@
 package dev.s7a.sqldelight.check.core
 
+import dev.s7a.sqldelight.check.api.DialectId
 import dev.s7a.sqldelight.check.api.SourceFile
 import dev.s7a.sqldelight.check.api.SourcePosition
 import dev.s7a.sqldelight.check.api.SourceRange
-import dev.s7a.sqldelight.check.api.DialectId
 import dev.s7a.sqldelight.check.api.SqlDialect
 import dev.s7a.sqldelight.check.api.SqlDialectSourcePattern
 import dev.s7a.sqldelight.check.api.SqlDialectSourcePatternRole.TableReferenceBoundary
 import dev.s7a.sqldelight.check.api.SqlDialectSourcePatterns
 import dev.s7a.sqldelight.check.rule.api.SqlStatementKind
+import kotlin.system.measureNanoTime
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
-import kotlin.system.measureNanoTime
 
 /**
  * Tests for the source-only SQL fact extractor used before parser-backed facts
  * are available.
  */
 class SourceSqlFactsExtractorTest {
+    @Test
+    fun `the type inside a CAST is not the result alias`() {
+        val statement = extract("SELECT CAST(id AS TEXT), CAST(id AS TEXT) AS label FROM items;").statements.single()
+
+        assertEquals(listOf(null, "label"), statement.select?.resultColumns?.map { it.alias })
+    }
+
+    @Test
+    fun `distinguishes implicit table aliases from qualified columns and expressions`() {
+        val statement =
+            extract("SELECT i.id, price + tax, i.name title FROM items i JOIN (SELECT id FROM tags) t ON t.id = i.id;")
+                .statements.single()
+
+        assertEquals(listOf("i", "t"), statement.tableReferences.map { it.alias })
+        assertEquals(listOf(null, null, "title"), statement.select?.resultColumns?.map { it.alias })
+    }
+
+    @Test
+    fun `a leading SELECT followed by a named bind is not a query label`() {
+        val statement = extract("SELECT :from AS origin FROM items;").statements.single()
+
+        assertEquals(SqlStatementKind.Select, statement.kind)
+        assertEquals("origin", statement.select?.resultColumns?.single()?.alias)
+    }
+
+    @Test
+    fun `keeps named binds and quoted SQL out of statement and column boundaries`() {
+        val content = "loadItems:\nSELECT :from AS origin, \$tag\$\n; SELECT (x,y) FROM ignored\n\$tag\$ AS body\nFROM items;"
+        val statement = extract(content).statements.single()
+
+        assertEquals(listOf("items"), statement.tableReferences.map { it.name })
+        assertEquals(listOf("origin", "body"), statement.select?.resultColumns?.map { it.alias })
+        assertEquals(5, statement.tableReferences.single().range.start.line)
+    }
+
     @Test
     fun `extracts labeled sq select facts`() {
         val content =

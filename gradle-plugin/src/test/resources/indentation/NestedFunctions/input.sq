@@ -1,0 +1,11 @@
+books:
+SELECT
+    COALESCE(
+        NULLIF(
+            title,
+            ''
+            ),
+            :fallback
+            ) AS display_title,
+            author
+        FROM books;

@@ -170,7 +170,6 @@ public class StandardRuleSetProvider : RuleSetProvider {
             RuleProvider(::InsertValuesNewlineRule),
             RuleProvider(::JoinNewlineRule),
             RuleProvider(::KeywordCaseRule),
-            RuleProvider(::LineEndingLfRule),
             RuleProvider(::LiteralCaseRule),
             RuleProvider(::MappedTypeNameCaseRule),
             RuleProvider(::MaxBlankLinesRule),
@@ -219,7 +218,6 @@ public class StandardRuleSetProvider : RuleSetProvider {
             RuleProvider(::NoSpecialCharacterIdentifiersRule),
             RuleProvider(::NoTabIndentationRule),
             RuleProvider(::NoTrailingBlankLinesRule),
-            RuleProvider(::NoTrailingWhitespaceRule),
             RuleProvider(::NoTransactionInMigrationRule),
             RuleProvider(::NoUnboundedSelectRule),
             RuleProvider(::NoUnknownQualifierRule),
@@ -272,5 +270,9 @@ public class StandardRuleSetProvider : RuleSetProvider {
             RuleProvider(::UseIsNullRule),
             RuleProvider(::ViewNameCaseRule),
             RuleProvider(::WhereConditionNewlineRule),
+            // Give token moves priority at the same offset. The safe whitespace
+            // fixes can be retried after the moves, including on CRLF lines.
+            RuleProvider(::LineEndingLfRule),
+            RuleProvider(::NoTrailingWhitespaceRule),
         )
 }

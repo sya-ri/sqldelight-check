@@ -23,6 +23,70 @@ import kotlin.test.assertEquals
  */
 class FixApplierTest {
     @Test
+    fun `validates columns without overflow and accepts the line after a final LF`() {
+        val result =
+            FixApplier().apply(
+                content = "one\r\ntwo\n",
+                diagnostics =
+                    listOf(
+                        diagnostic(safety = FixSafety.Safe, range = range(2, Int.MAX_VALUE, Int.MAX_VALUE), replacement = "invalid"),
+                        diagnostic(safety = FixSafety.Safe, range = range(2, 5, 5), replacement = "past line"),
+                        diagnostic(safety = FixSafety.Safe, range = range(3, 1, 1), replacement = "three"),
+                        diagnostic(safety = FixSafety.Safe, range = range(1, 4, 5), replacement = ""),
+                    ),
+                allowUnsafe = false,
+            )
+
+        assertEquals("one\ntwo\nthree", result.content)
+        assertEquals(2, result.appliedFixes)
+        assertEquals(listOf(FixSkipReason.InvalidRange, FixSkipReason.InvalidRange), result.skippedFixDetails.map { it.reason })
+    }
+
+    @Test
+    fun `applies edits between disjoint changes of one fix`() {
+        val moveTargets =
+            Fix(
+                title = "Move targets",
+                safety = FixSafety.Safe,
+                edits =
+                    listOf(
+                        TextEdit(range(1, 7, 8), "\n"),
+                        TextEdit(range(1, 15, 17), "\n"),
+                    ),
+            )
+        val result =
+            FixApplier().apply(
+                content = "SELECT f( a ),  b",
+                diagnostics =
+                    listOf(
+                        diagnostic(fixes = listOf(moveTargets)),
+                        diagnostic(safety = FixSafety.Safe, range = range(1, 10, 11), replacement = ""),
+                        diagnostic(safety = FixSafety.Safe, range = range(1, 12, 13), replacement = ""),
+                    ),
+                allowUnsafe = false,
+            )
+        assertEquals("SELECT\nf(a),\nb", result.content)
+        assertEquals(3, result.appliedFixes)
+    }
+
+    @Test
+    fun `does not insert both a newline and a space at the same offset`() {
+        val insert = range(1, 3, 3)
+        val result =
+            FixApplier().apply(
+                content = "a,b",
+                diagnostics =
+                    listOf(
+                        diagnostic(safety = FixSafety.Safe, range = insert, replacement = "\n"),
+                        diagnostic(safety = FixSafety.Safe, range = insert, replacement = " "),
+                    ),
+                allowUnsafe = false,
+            )
+        assertEquals("a,\nb", result.content)
+        assertEquals(FixSkipReason.OverlappingCandidate, result.skippedFixDetails.single().reason)
+    }
+
+    @Test
     fun `applies safe fixes`() {
         val result =
             FixApplier().apply(

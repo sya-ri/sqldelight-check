@@ -1,0 +1,9 @@
+orders:
+SELECT
+  (
+    SELECT MAX(price)
+    FROM prices
+    WHERE item_id = i.id
+  ) AS price,
+  i.name
+FROM items AS i;

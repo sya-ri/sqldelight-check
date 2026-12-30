@@ -27,7 +27,7 @@ public class NoSelfColumnAliasRule : Rule {
         reporter: DiagnosticReporter,
     ) {
         val content = context.file.content
-        content.resultColumnAliases(context.database.dialect.sourcePatterns).forEach { alias ->
+        context.resultColumnAliases().forEach { alias ->
             if (!alias.repeatsSourceColumnNameIn(content)) return@forEach
 
             reporter.report(
@@ -58,9 +58,9 @@ private fun ResultColumnAlias.repeatsSourceColumnNameIn(content: String): Boolea
 private fun ResultColumnAlias.sourceExpressionEndOffsetIn(content: String): Int? {
     val targetTokens = content.substring(targetStartOffset, targetEndOffset).sqlTokens().toList()
     val aliasIndex =
-        targetTokens.indexOfLast { candidate ->
-            targetStartOffset + candidate.startOffset == token.startOffset &&
-                targetStartOffset + candidate.endOffset == token.endOffset
+        targetTokens.indexOfLast { (val startOffset, val endOffset) ->
+            targetStartOffset + startOffset == token.startOffset &&
+                targetStartOffset + endOffset == token.endOffset
         }
     if (aliasIndex <= 0) return null
 

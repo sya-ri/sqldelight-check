@@ -1,7 +1,7 @@
 package dev.s7a.sqldelight.check.rules.standard.rules
 
-import dev.s7a.sqldelight.check.api.SqlDialectSourcePatterns
 import dev.s7a.sqldelight.check.api.SqlDialectSourcePatternRole.TableReferenceBoundary
+import dev.s7a.sqldelight.check.api.SqlDialectSourcePatterns
 import dev.s7a.sqldelight.check.api.SqlDialectSourceTerm
 
 internal data class TableReference(
@@ -27,16 +27,31 @@ internal fun String.tableReferences(
     val tokens = sqlTokens().toList()
     val parenthesisDepths = computeParenthesisDepths()
     val references = mutableListOf<TableReference>()
+    var statementStart = 0
+    var statementEnd = statementEndAfter(statementStart)
     tokens.forEachIndexed { index, token ->
         if (!token.isTerm(SqlDialectSourceTerm.From) && !token.isTerm(SqlDialectSourceTerm.Join)) return@forEachIndexed
 
         val depth = parenthesisDepths[token.startOffset]
-        val statementStart = statementStartBefore(token.startOffset)
-        val statementEnd = statementEndAfter(token.startOffset)
-        val boundary = firstReferenceBoundaryAfter(tokens, index + 1, statementEnd, depth, sourcePatterns, parenthesisDepths)
+        while (statementEnd < token.startOffset) {
+            statementStart = statementEnd + 1
+            statementEnd = statementEndAfter(statementStart)
+        }
+        var boundaryIndex = index + 1
+        while (boundaryIndex < tokens.size) {
+            val next = tokens[boundaryIndex]
+            if (next.startOffset >= statementEnd || parenthesisDepths[next.startOffset] < depth) break
+            if (parenthesisDepths[next.startOffset] == depth &&
+                sourcePatterns.matches(TableReferenceBoundary, tokens.normalizedTextsFrom(boundaryIndex))
+            ) {
+                break
+            }
+            boundaryIndex++
+        }
+        val boundary = minOf(statementEnd, tokens.getOrNull(boundaryIndex)?.startOffset ?: length)
         references +=
             tableReferencesAfterKeyword(
-                tokens = tokens,
+                tokens = tokens.subList(index + 1, boundaryIndex),
                 startOffset = token.endOffset,
                 boundaryOffset = boundary,
                 depth = depth,
@@ -59,14 +74,15 @@ private fun String.tableReferencesAfterKeyword(
 ): List<TableReference> {
     val references = mutableListOf<TableReference>()
     var segmentStart = startOffset
-    sqlCharacters()
-        .dropWhile { character -> character.offset < segmentStart }
+    sqlCharacters(startOffset)
         .takeWhile { character -> character.offset < boundaryOffset }
-        .forEach { character ->
-            if (character.value == ',' && parenthesisDepths[character.offset] == depth) {
-                tableReferenceInSegment(tokens, segmentStart, character.offset, depth, statementStart, introducedBy, parenthesisDepths)?.let(references::add)
-                segmentStart = character.offset + 1
-            }
+        .forEach { (val offset, val value) ->
+            if (parenthesisDepths[offset] != depth) return@forEach
+            if (value != ',' && value != ')') return@forEach
+            tableReferenceInSegment(tokens, segmentStart, offset, depth, statementStart, introducedBy, parenthesisDepths)
+                ?.let(references::add)
+            if (value == ')') return references
+            segmentStart = offset + 1
         }
     tableReferenceInSegment(tokens, segmentStart, boundaryOffset, depth, statementStart, introducedBy, parenthesisDepths)?.let(references::add)
     return references
@@ -87,10 +103,10 @@ private fun String.tableReferenceInSegment(
         if (closeOffset >= endOffset) return null
         val select =
             tokens.firstOrNull { token ->
-                    token.startOffset > open.offset &&
-                        token.startOffset < closeOffset &&
+                token.startOffset > open.offset &&
+                    token.startOffset < closeOffset &&
                     token.isTerm(SqlDialectSourceTerm.Select) &&
-                        parenthesisDepths[token.startOffset] == depth + 1
+                    parenthesisDepths[token.startOffset] == depth + 1
             } ?: return null
         if (tokens.any { token -> token.startOffset in (open.offset + 1)..<select.startOffset }) return null
 
@@ -109,12 +125,12 @@ private fun String.tableReferenceInSegment(
     }
 
     val segmentTokens =
-        tokens.filter { token ->
-            token.startOffset >= startOffset &&
-                token.endOffset <= endOffset &&
-                parenthesisDepths[token.startOffset] == depth
+        tokens.filter { (val tokenStart = startOffset, val tokenEnd = endOffset) ->
+            tokenStart >= startOffset &&
+                tokenEnd <= endOffset &&
+                parenthesisDepths[tokenStart] == depth
         }
-    val firstToken = segmentTokens.firstOrNull() ?: return null
+    (val sourceStart = startOffset, val sourceEnd = endOffset) = segmentTokens.firstOrNull() ?: return null
 
     val sourceTokens = qualifiedIdentifierTokens(segmentTokens)
     val tableName = sourceTokens.last().text
@@ -123,8 +139,8 @@ private fun String.tableReferenceInSegment(
         statementStartOffset = statementStart,
         depth = depth,
         introducedBy = introducedBy,
-        sourceStartOffset = firstToken.startOffset,
-        sourceEndOffset = firstToken.endOffset,
+        sourceStartOffset = sourceStart,
+        sourceEndOffset = sourceEnd,
         tableName = tableName,
         alias = alias?.token,
         aliasUsesAs = alias?.usesAs == true,
@@ -157,10 +173,10 @@ private fun aliasAfterSource(
     parenthesisDepths: IntArray,
 ): AliasToken? {
     val aliasTokens =
-        tokens.filter { token ->
-            token.startOffset >= startOffset &&
-                token.endOffset <= endOffset &&
-                parenthesisDepths[token.startOffset] == depth
+        tokens.filter { (val tokenStart = startOffset, val tokenEnd = endOffset) ->
+            tokenStart >= startOffset &&
+                tokenEnd <= endOffset &&
+                parenthesisDepths[tokenStart] == depth
         }
     if (aliasTokens.isEmpty()) return null
     val first = aliasTokens.first()
@@ -170,29 +186,3 @@ private fun aliasAfterSource(
         AliasToken(token = first, usesAs = false)
     }
 }
-
-private fun firstReferenceBoundaryAfter(
-    tokens: List<SqlToken>,
-    startIndex: Int,
-    statementEnd: Int,
-    depth: Int,
-    sourcePatterns: SqlDialectSourcePatterns,
-    parenthesisDepths: IntArray,
-): Int =
-    tokens
-        .asSequence()
-        .drop(startIndex)
-        .withIndex()
-        .firstOrNull { (relativeIndex, token) ->
-                token.startOffset < statementEnd &&
-                parenthesisDepths[token.startOffset] == depth &&
-                sourcePatterns.matches(TableReferenceBoundary, tokens.normalizedTextsFrom(startIndex + relativeIndex))
-        }?.value?.startOffset
-        ?: statementEnd
-
-private fun String.statementStartBefore(offset: Int): Int =
-    sqlCharacters()
-        .takeWhile { character -> character.offset < offset }
-        .lastOrNull { character -> character.value == ';' }
-        ?.let { character -> character.offset + 1 }
-        ?: 0

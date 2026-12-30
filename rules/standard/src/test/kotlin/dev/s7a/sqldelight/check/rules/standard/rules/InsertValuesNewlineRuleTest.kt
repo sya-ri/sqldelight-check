@@ -6,6 +6,32 @@ import kotlin.test.assertEquals
 
 class InsertValuesNewlineRuleTest {
     @Test
+    fun `formats each VALUES tuple and stops before ON CONFLICT`() {
+        InsertValuesNewlineRule().assertAllFixes(
+            """
+            INSERT INTO items (id, name)
+            VALUES (1,
+                'one'), (2,
+                'two')
+            ON CONFLICT (id) DO UPDATE
+            SET name = COALESCE(excluded.name,
+                items.name);
+            """.asSqlDelightFile(),
+            """
+            INSERT INTO items (id, name)
+            VALUES (
+            1,
+                'one'), (
+            2,
+                'two')
+            ON CONFLICT (id) DO UPDATE
+            SET name = COALESCE(excluded.name,
+                items.name);
+            """.asSqlDelightFile(),
+        )
+    }
+
+    @Test
     fun `reports multiline insert column list with multiple items on one line`() {
         val content =
             """

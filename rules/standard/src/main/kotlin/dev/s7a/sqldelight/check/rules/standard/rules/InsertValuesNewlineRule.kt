@@ -1,7 +1,5 @@
 package dev.s7a.sqldelight.check.rules.standard.rules
 
-import dev.s7a.sqldelight.check.rule.api.rangeAtOffsets
-
 import dev.s7a.sqldelight.check.api.RuleDiagnostic
 import dev.s7a.sqldelight.check.api.RuleId
 import dev.s7a.sqldelight.check.api.Severity
@@ -9,6 +7,7 @@ import dev.s7a.sqldelight.check.api.SqlDialectSourceTerm
 import dev.s7a.sqldelight.check.rule.api.DiagnosticReporter
 import dev.s7a.sqldelight.check.rule.api.Rule
 import dev.s7a.sqldelight.check.rule.api.RuleContext
+import dev.s7a.sqldelight.check.rule.api.rangeAtOffsets
 
 /**
  * Reports multiline INSERT column and VALUES lists that do not use one item per line.
@@ -23,39 +22,38 @@ public class InsertValuesNewlineRule : Rule {
         reporter: DiagnosticReporter,
     ) {
         val content = context.file.content
-        val lines = content.linesWithRanges()
         val tokens = content.sqlTokens().toList()
         val parenthesisDepths = content.computeParenthesisDepths()
         tokens.forEachIndexed { index, token ->
             if (!token.isTerm(SqlDialectSourceTerm.Insert)) return@forEachIndexed
             val statementEnd = content.statementEndAfter(token.startOffset)
-            val values = tokens.firstTermAfter(index + 1, statementEnd, SqlDialectSourceTerm.Values) ?: return@forEachIndexed
+            (val valuesStart = startOffset, val valuesEnd = endOffset) =
+                tokens.firstTermAfter(index + 1, statementEnd, SqlDialectSourceTerm.Values) ?: return@forEachIndexed
 
-            content.insertColumnListBetween(token.endOffset, values.startOffset)?.let { list ->
-                content.reportMisalignedInsertList(list, lines, reporter, context, parenthesisDepths)
+            content.insertColumnListBetween(token.endOffset, valuesStart)?.let { list ->
+                content.reportMisalignedInsertList(list, reporter, context, parenthesisDepths)
             }
 
-            val valuesDepth = parenthesisDepths[values.startOffset]
-            content.sqlCharacters()
-                .dropWhile { character -> character.offset < values.endOffset }
-                .takeWhile { character -> character.offset < statementEnd }
-                .filter { character -> character.value == '(' && parenthesisDepths[character.offset] == valuesDepth }
-                .forEach { open ->
-                    val close = content.matchingClosingParenthesisOffset(open.offset) ?: return@forEach
-                    content.reportMisalignedInsertList(
-                        ParenthesizedList(openOffset = open.offset, closeOffset = close),
-                        lines,
-                        reporter,
-                        context,
-                        parenthesisDepths,
-                    )
-                }
+            var open = content.skipWhitespaceAndComments(valuesEnd, statementEnd)
+            while (open < statementEnd && content[open] == '(') {
+                val close = content.matchingClosingParenthesisOffset(open) ?: break
+                if (close >= statementEnd) break
+                content.reportMisalignedInsertList(
+                    ParenthesizedList(openOffset = open, closeOffset = close),
+                    reporter,
+                    context,
+                    parenthesisDepths,
+                )
+
+                val comma = content.skipWhitespaceAndComments(close + 1, statementEnd)
+                if (comma >= statementEnd || content[comma] != ',') break
+                open = content.skipWhitespaceAndComments(comma + 1, statementEnd)
+            }
         }
     }
 
     private fun String.reportMisalignedInsertList(
         list: ParenthesizedList,
-        lines: List<LineInfo>,
         reporter: DiagnosticReporter,
         context: RuleContext,
         parenthesisDepths: IntArray,
@@ -63,8 +61,8 @@ public class InsertValuesNewlineRule : Rule {
         val itemDepth = parenthesisDepths[list.openOffset] + 1
         val items = commaSeparatedClauseItems(list.openOffset + 1, list.closeOffset, itemDepth, parenthesisDepths)
         if (!isMultilineItemList(items)) return
-        if (lines.itemStartsAreOnOwnLines(items)) return
-        val misplacedItemStarts = lines.misplacedItemStarts(items)
+        val misplacedItemStarts = misplacedItemStarts(items)
+        if (misplacedItemStarts.isEmpty()) return
         reporter.report(
             RuleDiagnostic(
                 severity = defaultSeverity,
@@ -88,8 +86,7 @@ private fun String.insertColumnListBetween(
     endOffset: Int,
 ): ParenthesizedList? {
     val open =
-        sqlCharacters()
-            .dropWhile { character -> character.offset < startOffset }
+        sqlCharacters(startOffset)
             .takeWhile { character -> character.offset < endOffset }
             .firstOrNull { character -> character.value == '(' }
             ?: return null

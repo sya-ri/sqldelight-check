@@ -5,6 +5,14 @@ import kotlin.test.assertEquals
 
 class NoBlankLineAfterQueryLabelRuleTest {
     @Test
+    fun `a label inside a multiline block comment does not start a query`() {
+        NoBlankLineAfterQueryLabelRule().assertDiagnosticCount(
+            "/*\nexample:\n\n  SELECT 1;\n*/\ngetItems:\nSELECT id FROM items;\n",
+            0,
+        )
+    }
+
+    @Test
     fun `reports blank line after query label`() {
         val content =
             """

@@ -1,7 +1,5 @@
 package dev.s7a.sqldelight.check.rules.standard.rules
 
-import dev.s7a.sqldelight.check.rule.api.rangeAtOffsets
-
 import dev.s7a.sqldelight.check.api.RuleDiagnostic
 import dev.s7a.sqldelight.check.api.RuleId
 import dev.s7a.sqldelight.check.api.Severity
@@ -9,6 +7,7 @@ import dev.s7a.sqldelight.check.api.SqlDialectSourceTerm
 import dev.s7a.sqldelight.check.rule.api.DiagnosticReporter
 import dev.s7a.sqldelight.check.rule.api.Rule
 import dev.s7a.sqldelight.check.rule.api.RuleContext
+import dev.s7a.sqldelight.check.rule.api.rangeAtOffsets
 
 /**
  * Reports comparison and binary operators that lead a line in multiline SQL.
@@ -45,7 +44,7 @@ public class OperatorLinePositionRule : Rule {
                         range = content.rangeAtOffsets(operator.startOffset, operator.endOffset),
                         database = context.database,
                         fixes =
-                            listOf(
+                            listOfNotNull(
                                 content.moveLeadingTokenToPreviousLineFix(
                                     startOffset = operator.startOffset,
                                     endOffset = operator.endOffset,

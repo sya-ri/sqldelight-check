@@ -1,13 +1,12 @@
 package dev.s7a.sqldelight.check.rules.standard.rules
 
-import dev.s7a.sqldelight.check.rule.api.rangeAtOffsets
-
 import dev.s7a.sqldelight.check.api.RuleDiagnostic
 import dev.s7a.sqldelight.check.api.RuleId
 import dev.s7a.sqldelight.check.api.Severity
 import dev.s7a.sqldelight.check.rule.api.DiagnosticReporter
 import dev.s7a.sqldelight.check.rule.api.Rule
 import dev.s7a.sqldelight.check.rule.api.RuleContext
+import dev.s7a.sqldelight.check.rule.api.rangeAtOffsets
 
 /**
  * Reports multiline SELECT list commas that are not trailing the previous target.
@@ -23,13 +22,13 @@ public class SelectCommaLinePositionRule : Rule {
     ) {
         val content = context.file.content
         val lines = content.linesWithRanges()
-        content.sourceSelectClauseTargets().forEach { clause ->
+        context.sourceSelectClauseTargets().forEach { clause ->
             if (clause.targets.size < 2) return@forEach
-            if (!content.selectTargetListText(clause).contains('\n')) return@forEach
+            if (!content.hasNewlineBetween(clause.targets.first().startOffset, clause.targets.last().endOffset)) return@forEach
 
-            clause.targets.forEach { target ->
-                val commaOffset = target.commaOffset ?: return@forEach
-                val targetLine = lines.lineContaining(target.endOffset - 1) ?: return@forEach
+            clause.targets.forEach { (val commaOffset, val endOffset) ->
+                if (commaOffset == null) return@forEach
+                val targetLine = lines.lineContaining(endOffset - 1) ?: return@forEach
                 val commaLine = lines.lineContaining(commaOffset) ?: return@forEach
                 if (targetLine.number == commaLine.number) return@forEach
 
@@ -40,13 +39,11 @@ public class SelectCommaLinePositionRule : Rule {
                         file = context.file,
                         range = content.rangeAtOffsets(commaOffset, commaOffset + 1),
                         database = context.database,
-                        fixes = listOf(content.moveLeadingTokenToPreviousLineFix(commaOffset, commaOffset + 1, "Move comma to previous line")),
+                        fixes =
+                            listOfNotNull(content.moveLeadingTokenToPreviousLineFix(commaOffset, commaOffset + 1, "Move comma to previous line")),
                     ),
                 )
             }
         }
     }
 }
-
-private fun String.selectTargetListText(clause: SourceSelectClauseTargets): String =
-    substring(clause.targets.first().startOffset, clause.targets.last().endOffset)

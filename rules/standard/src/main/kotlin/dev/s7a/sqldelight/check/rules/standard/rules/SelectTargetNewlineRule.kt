@@ -1,13 +1,12 @@
 package dev.s7a.sqldelight.check.rules.standard.rules
 
-import dev.s7a.sqldelight.check.rule.api.rangeAtOffsets
-
 import dev.s7a.sqldelight.check.api.RuleDiagnostic
 import dev.s7a.sqldelight.check.api.RuleId
 import dev.s7a.sqldelight.check.api.Severity
 import dev.s7a.sqldelight.check.rule.api.DiagnosticReporter
 import dev.s7a.sqldelight.check.rule.api.Rule
 import dev.s7a.sqldelight.check.rule.api.RuleContext
+import dev.s7a.sqldelight.check.rule.api.rangeAtOffsets
 
 /**
  * Reports multiline SELECT lists that do not put every target on its own line.
@@ -22,23 +21,29 @@ public class SelectTargetNewlineRule : Rule {
         reporter: DiagnosticReporter,
     ) {
         val content = context.file.content
-        content.sourceSelectClauseTargets().forEach { clause ->
-            if (clause.targets.size < 2) return@forEach
-            if (!content.selectTargetListText(clause).contains('\n')) return@forEach
-            if (clause.targets.all { target -> content.isFirstNonWhitespaceAt(target.startOffset) }) {
-                return@forEach
-            }
+        context.sourceSelectClauseTargets().forEach { (val select, val listEndOffset, val targets) ->
+            if (targets.size < 2) return@forEach
+            if (!content.hasNewlineBetween(targets.first().startOffset, targets.last().endOffset)) return@forEach
             val misplacedTargetStarts =
-                clause.targets
-                    .filter { target -> !content.isFirstNonWhitespaceAt(target.startOffset) }
-                    .map { target -> target.startOffset }
+                targets.mapIndexedNotNull { index, target ->
+                    // A modifier such as DISTINCT can already start the first
+                    // target line. Moving it beside SELECT must not leave a gap.
+                    val onOwnLine =
+                        if (index == 0) {
+                            content.hasNewlineBetween(select.endOffset, target.startOffset)
+                        } else {
+                            content.isListItemOnOwnLine(target.startOffset)
+                        }
+                    if (onOwnLine) null else target.startOffset
+                }
+            if (misplacedTargetStarts.isEmpty()) return@forEach
 
             reporter.report(
                 RuleDiagnostic(
                     severity = defaultSeverity,
                     message = "Multiline SELECT lists should put each result expression on its own line.",
                     file = context.file,
-                    range = content.rangeAtOffsets(clause.select.startOffset, clause.listEndOffset),
+                    range = content.rangeAtOffsets(select.startOffset, listEndOffset),
                     database = context.database,
                     fixes = listOf(content.startOwnLineFix(misplacedTargetStarts, "Move SELECT targets to their own lines")),
                 ),
@@ -46,6 +51,3 @@ public class SelectTargetNewlineRule : Rule {
         }
     }
 }
-
-private fun String.selectTargetListText(clause: SourceSelectClauseTargets): String =
-    substring(clause.targets.first().startOffset, clause.targets.last().endOffset)

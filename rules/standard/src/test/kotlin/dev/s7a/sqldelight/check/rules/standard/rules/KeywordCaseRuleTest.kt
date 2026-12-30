@@ -7,6 +7,14 @@ import kotlin.test.assertFalse
 
 class KeywordCaseRuleTest {
     @Test
+    fun `preserves parameter names that match SQL keywords`() {
+        KeywordCaseRule().assertDiagnosticCount(
+            "findItems:\nSELECT :from AS origin, :limit AS amount FROM items WHERE id = :where;\n",
+            0,
+        )
+    }
+
+    @Test
     fun `is disabled by default`() {
         assertFalse(KeywordCaseRule().defaultEnable)
     }

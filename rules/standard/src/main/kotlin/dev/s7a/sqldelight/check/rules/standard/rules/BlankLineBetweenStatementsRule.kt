@@ -1,20 +1,19 @@
 package dev.s7a.sqldelight.check.rules.standard.rules
 
-import dev.s7a.sqldelight.check.rule.api.rangeAtOffsets
-
-import dev.s7a.sqldelight.check.api.RuleDiagnostic
 import dev.s7a.sqldelight.check.api.Fix
 import dev.s7a.sqldelight.check.api.FixSafety
+import dev.s7a.sqldelight.check.api.RuleDiagnostic
 import dev.s7a.sqldelight.check.api.RuleId
 import dev.s7a.sqldelight.check.api.Severity
 import dev.s7a.sqldelight.check.api.SourceFileKind
-import dev.s7a.sqldelight.check.api.SqlDialectSourcePatterns
 import dev.s7a.sqldelight.check.api.SqlDialectSourcePatternRole.SqlDelightStatementStart
 import dev.s7a.sqldelight.check.api.SqlDialectSourcePatternRole.StatementStart
+import dev.s7a.sqldelight.check.api.SqlDialectSourcePatterns
 import dev.s7a.sqldelight.check.api.TextEdit
 import dev.s7a.sqldelight.check.rule.api.DiagnosticReporter
 import dev.s7a.sqldelight.check.rule.api.Rule
 import dev.s7a.sqldelight.check.rule.api.RuleContext
+import dev.s7a.sqldelight.check.rule.api.rangeAtOffsets
 
 /**
  * Reports adjacent top-level statements that are not separated by a blank line.
@@ -30,21 +29,9 @@ public class BlankLineBetweenStatementsRule : Rule {
     ) {
         val content = context.file.content
         val lines = content.linesWithRanges()
-        val topLevelSemicolonOffsets = content.topLevelSemicolonOffsets()
-
-        topLevelSemicolonOffsets.forEach { semicolonOffset ->
-            val semicolonLineIndex = lines.indexOfLineContaining(semicolonOffset) ?: return@forEach
-            val nextContentLineIndex =
-                ((semicolonLineIndex + 1) until lines.size)
-                    .firstOrNull { index -> lines[index].text.isNotBlank() }
-                    ?: return@forEach
-
-            val hasBlankLineBetween =
-                ((semicolonLineIndex + 1) until nextContentLineIndex)
-                    .any { index -> lines[index].text.isBlank() }
-            if (hasBlankLineBetween) return@forEach
-
-            val nextLine = lines[nextContentLineIndex]
+        content.statementEndOffsets(includeGroupMembers = false).forEach { endOffset ->
+            val endLine = lines.lineContaining(endOffset) ?: return@forEach
+            val nextLine = lines.getOrNull(endLine.number) ?: return@forEach
             if (!nextLine.startsSqlDelightStatementOrLabel(context.file.kind, context.database.dialect.sourcePatterns)) return@forEach
 
             val range = content.rangeAtOffsets(nextLine.startOffset, nextLine.startOffset)
@@ -68,10 +55,6 @@ public class BlankLineBetweenStatementsRule : Rule {
         }
     }
 }
-
-private fun List<LineInfo>.indexOfLineContaining(offset: Int): Int? =
-    indexOfLast { line -> line.startOffset <= offset }
-        .takeIf { index -> index >= 0 }
 
 private fun LineInfo.startsSqlDelightStatementOrLabel(
     kind: SourceFileKind,
