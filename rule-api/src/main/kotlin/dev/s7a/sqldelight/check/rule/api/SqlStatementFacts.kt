@@ -44,7 +44,7 @@ public class SqlStatementFacts(
     override fun hashCode(): Int {
         var result = kind.hashCode()
         result = 31 * result + range.hashCode()
-        result = 31 * result + (select?.hashCode() ?: 0)
+        result = 31 * result + select.hashCode()
         result = 31 * result + tableReferences.hashCode()
         result = 31 * result + joins.hashCode()
         result = 31 * result + qualifiedReferences.hashCode()

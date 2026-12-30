@@ -54,7 +54,7 @@ public class SqlSourceBlock(
         result = 31 * result + endOffset
         result = 31 * result + statementIndex
         result = 31 * result + (parentBlockIndex ?: 0)
-        result = 31 * result + (sourcePatternMatch?.hashCode() ?: 0)
+        result = 31 * result + sourcePatternMatch.hashCode()
         return result
     }
 
