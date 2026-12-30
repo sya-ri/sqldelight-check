@@ -25,14 +25,14 @@ public class NoSpecialCharacterIdentifiersRule : Rule {
         reporter: DiagnosticReporter,
     ) {
         val content = context.file.content
-        content.quotedIdentifiers().forEach { identifier ->
-            if (identifier.name.all { character -> character == '_' || character.isLetterOrDigit() }) return@forEach
+        content.quotedIdentifiers().forEach { (val name, val startOffset, val endOffset) ->
+            if (name.all { character -> character == '_' || character.isLetterOrDigit() }) return@forEach
             reporter.report(
                 RuleDiagnostic(
                     severity = defaultSeverity,
                     message = "Identifiers should avoid special characters.",
                     file = context.file,
-                    range = content.rangeAtOffsets(identifier.startOffset, identifier.endOffset),
+                    range = content.rangeAtOffsets(startOffset, endOffset),
                     database = context.database,
                 ),
             )

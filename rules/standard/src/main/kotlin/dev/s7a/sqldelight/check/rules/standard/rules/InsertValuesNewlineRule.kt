@@ -27,13 +27,14 @@ public class InsertValuesNewlineRule : Rule {
         tokens.forEachIndexed { index, token ->
             if (!token.isTerm(SqlDialectSourceTerm.Insert)) return@forEachIndexed
             val statementEnd = content.statementEndAfter(token.startOffset)
-            val values = tokens.firstTermAfter(index + 1, statementEnd, SqlDialectSourceTerm.Values) ?: return@forEachIndexed
+            (val valuesStart = startOffset, val valuesEnd = endOffset) =
+                tokens.firstTermAfter(index + 1, statementEnd, SqlDialectSourceTerm.Values) ?: return@forEachIndexed
 
-            content.insertColumnListBetween(token.endOffset, values.startOffset)?.let { list ->
+            content.insertColumnListBetween(token.endOffset, valuesStart)?.let { list ->
                 content.reportMisalignedInsertList(list, reporter, context, parenthesisDepths)
             }
 
-            var open = content.skipWhitespaceAndComments(values.endOffset, statementEnd)
+            var open = content.skipWhitespaceAndComments(valuesEnd, statementEnd)
             while (open < statementEnd && content[open] == '(') {
                 val close = content.matchingClosingParenthesisOffset(open) ?: break
                 if (close >= statementEnd) break

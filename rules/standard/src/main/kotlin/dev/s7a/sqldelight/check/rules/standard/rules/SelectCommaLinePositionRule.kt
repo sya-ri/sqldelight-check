@@ -26,9 +26,9 @@ public class SelectCommaLinePositionRule : Rule {
             if (clause.targets.size < 2) return@forEach
             if (!content.hasNewlineBetween(clause.targets.first().startOffset, clause.targets.last().endOffset)) return@forEach
 
-            clause.targets.forEach { target ->
-                val commaOffset = target.commaOffset ?: return@forEach
-                val targetLine = lines.lineContaining(target.endOffset - 1) ?: return@forEach
+            clause.targets.forEach { (val commaOffset, val endOffset) ->
+                if (commaOffset == null) return@forEach
+                val targetLine = lines.lineContaining(endOffset - 1) ?: return@forEach
                 val commaLine = lines.lineContaining(commaOffset) ?: return@forEach
                 if (targetLine.number == commaLine.number) return@forEach
 

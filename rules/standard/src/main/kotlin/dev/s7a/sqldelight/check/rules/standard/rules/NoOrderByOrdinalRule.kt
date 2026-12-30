@@ -23,13 +23,13 @@ public class NoOrderByOrdinalRule : Rule {
         val content = context.file.content
         for (clause in context.byClauses()) {
             if (clause.keyword.parenthesisDepth != 0) continue
-            for (ordinal in context.ordinalReferences(clause)) {
+            for ((val startOffset, val endOffset) in context.ordinalReferences(clause)) {
                 reporter.report(
                     RuleDiagnostic(
                         severity = defaultSeverity,
                         message = "${clause.keyword.token.text.uppercase()} BY should reference columns by name instead of ordinal.",
                         file = context.file,
-                        range = content.rangeAtOffsets(ordinal.startOffset, ordinal.endOffset),
+                        range = content.rangeAtOffsets(startOffset, endOffset),
                         database = context.database,
                     ),
                 )

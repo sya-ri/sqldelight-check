@@ -22,10 +22,10 @@ internal fun String.commaSeparatedClauseItems(
     var itemStart = startOffset
     sqlCharacters(startOffset)
         .takeWhile { character -> character.offset < endOffset }
-        .forEach { character ->
-            if (character.value == ',' && parenthesisDepths[character.offset] == depth) {
-                trimmedClauseItem(itemStart, character.offset)?.let(items::add)
-                itemStart = character.offset + 1
+        .forEach { (val offset, val value) ->
+            if (value == ',' && parenthesisDepths[offset] == depth) {
+                trimmedClauseItem(itemStart, offset)?.let(items::add)
+                itemStart = offset + 1
             }
         }
     trimmedClauseItem(itemStart, endOffset)?.let(items::add)

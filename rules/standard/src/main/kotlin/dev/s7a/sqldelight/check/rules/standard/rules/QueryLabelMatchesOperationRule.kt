@@ -26,16 +26,16 @@ public class QueryLabelMatchesOperationRule : Rule {
 
         val content = context.file.content
         val parenthesisDepths = content.computeParenthesisDepths()
-        content.sharedSqlDelightLabels().forEach { label ->
-            val operation = content.operationAfter(label.bodyStartOffset, parenthesisDepths) ?: return@forEach
-            if (label.name.startsWithAny(operation.expectedPrefixes)) return@forEach
+        content.sharedSqlDelightLabels().forEach { (val name, val bodyStartOffset, val startOffset, val endOffset) ->
+            val operation = content.operationAfter(bodyStartOffset, parenthesisDepths) ?: return@forEach
+            if (name.startsWithAny(operation.expectedPrefixes)) return@forEach
 
             reporter.report(
                 RuleDiagnostic(
                     severity = defaultSeverity,
-                    message = "SQLDelight label '${label.name}' should start with ${operation.expectedPrefixes.joinToString(" or ")}.",
+                    message = "SQLDelight label '$name' should start with ${operation.expectedPrefixes.joinToString(" or ")}.",
                     file = context.file,
-                    range = content.rangeAtOffsets(label.startOffset, label.endOffset),
+                    range = content.rangeAtOffsets(startOffset, endOffset),
                     database = context.database,
                 ),
             )

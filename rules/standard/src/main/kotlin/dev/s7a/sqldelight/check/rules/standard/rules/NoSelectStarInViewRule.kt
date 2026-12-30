@@ -27,14 +27,14 @@ public class NoSelectStarInViewRule : Rule {
         context.sourceSelectClauseTargets()
             .filter { clause -> viewStarts.any { viewStart -> viewStart < clause.select.startOffset && content.statementEndAfter(viewStart) >= clause.select.startOffset } }
             .flatMap { clause -> clause.targets }
-            .filter { target -> content.substring(target.startOffset, target.endOffset).trim() == "*" }
-            .forEach { target ->
+            .filter { (val startOffset, val endOffset) -> content.substring(startOffset, endOffset).trim() == "*" }
+            .forEach { (val startOffset, val endOffset) ->
                 reporter.report(
                     RuleDiagnostic(
                         severity = defaultSeverity,
                         message = "Views should declare explicit result columns instead of SELECT *.",
                         file = context.file,
-                        range = content.rangeAtOffsets(target.startOffset, target.endOffset),
+                        range = content.rangeAtOffsets(startOffset, endOffset),
                         database = context.database,
                     ),
                 )

@@ -38,17 +38,17 @@ public class ClauseKeywordNewlineRule : Rule {
                 .dropWhile { candidate -> candidate.index <= select.index }
                 .filter { candidate -> candidate.parenthesisDepth == 0 }
                 .majorClauseKeywords(structure.tokens)
-                .forEach { clause ->
-                    if (content.isFirstNonWhitespaceAt(clause.startOffset)) return@forEach
+                .forEach { (val name, val startOffset, val endOffset) ->
+                    if (content.isFirstNonWhitespaceAt(startOffset)) return@forEach
 
                     reporter.report(
                         RuleDiagnostic(
                             severity = defaultSeverity,
-                            message = "${clause.name} should start its own line.",
+                            message = "$name should start its own line.",
                             file = context.file,
-                            range = content.rangeAtOffsets(clause.startOffset, clause.endOffset),
+                            range = content.rangeAtOffsets(startOffset, endOffset),
                             database = context.database,
-                            fixes = listOf(content.startOwnLineFix(clause.startOffset, "Move clause keyword to its own line")),
+                            fixes = listOf(content.startOwnLineFix(startOffset, "Move clause keyword to its own line")),
                         ),
                     )
                 }

@@ -33,16 +33,16 @@ public class ParameterNameMatchesColumnRule : Rule {
             if (content.skipWhitespaceAndComments(column.endOffset, equals.startOffset) != equals.startOffset) continue
             val colon = content.skipWhitespaceAndComments(equals.endOffset, content.length)
             if (content.getOrNull(colon) != ':') continue
-            val parameter = content.identifierTokenAt(colon + 1) ?: continue
+            (val text, val startOffset, val endOffset) = content.identifierTokenAt(colon + 1) ?: continue
             val expected = column.text.toLowerCamelFromSnake()
-            if (expected == parameter.text) continue
+            if (expected == text) continue
 
             reporter.report(
                 RuleDiagnostic(
                     severity = defaultSeverity,
-                    message = "Parameter ':${parameter.text}' should match column '${column.text}' as ':$expected'.",
+                    message = "Parameter ':$text' should match column '${column.text}' as ':$expected'.",
                     file = context.file,
-                    range = content.rangeAtOffsets(parameter.startOffset, parameter.endOffset),
+                    range = content.rangeAtOffsets(startOffset, endOffset),
                     database = context.database,
                 ),
             )

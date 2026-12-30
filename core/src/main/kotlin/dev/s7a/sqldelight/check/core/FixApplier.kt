@@ -72,8 +72,8 @@ public class FixApplier {
                 compareByDescending<OffsetEdit> { edit -> edit.startOffset }
                     .thenByDescending { edit -> edit.index },
             )
-            .forEach { edit ->
-                builder.replace(edit.startOffset, edit.endOffset, edit.replacement)
+            .forEach { (val startOffset, val endOffset, val replacement) ->
+                builder.replace(startOffset, endOffset, replacement)
             }
 
         return FixApplicationResult(
@@ -119,7 +119,7 @@ private fun TextEdit.toOffsetEdit(
 }
 
 private fun List<OffsetEdit>.hasOverlap(): Boolean =
-    zipWithNext().any { (left, right) -> right.startOffset < left.endOffset }
+    zipWithNext().any { [left, right] -> right.startOffset < left.endOffset }
 
 private fun Fix.toSkippedFix(
     diagnostic: Diagnostic,
