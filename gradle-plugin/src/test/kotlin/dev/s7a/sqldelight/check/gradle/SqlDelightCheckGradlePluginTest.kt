@@ -992,7 +992,18 @@ class SqlDelightCheckGradlePluginTest {
 
     @Test
     fun `fix task restores default indentation on the first run and keeps it stable`() {
-        val project = testProject(sqlDelightBuildScript())
+        assertIndentationFixtures(testProject(sqlDelightBuildScript()), "expected.sq")
+    }
+
+    @Test
+    fun `fix task restores two space indentation on the first run and keeps it stable`() {
+        assertIndentationFixtures(testProject(twoSpaceIndentationBuildScript()), "expected-2-spaces.sq")
+    }
+
+    private fun assertIndentationFixtures(
+        project: TestProject,
+        expectedFile: String,
+    ) {
         val cases =
             listOf(
                 "NestedFunctions",
@@ -1022,7 +1033,7 @@ class SqlDelightCheckGradlePluginTest {
             assertEquals(SUCCESS, result.task(":sqldelightFix")?.outcome)
             for (name in cases) {
                 val actual = project.file("$sourceDir/$name.sq").readText()
-                assertEquals(fixture("$name/expected.sq"), actual, "$name after sqldelightFix run $pass")
+                assertEquals(fixture("$name/$expectedFile"), actual, "$name after sqldelightFix run $pass")
             }
             val report = project.file("build/reports/sqldelight-check/report.text").readText()
             val remaining = report.lines().filter { "standard:source-indentation" in it }
@@ -1032,21 +1043,7 @@ class SqlDelightCheckGradlePluginTest {
 
     @Test
     fun `fix task combines newlines spacing and configured indentation in one invocation`() {
-        val project =
-            testProject(
-                sqlDelightBuildScript(
-                    extraConfiguration =
-                        """
-                        sqldelightCheck {
-                            rules {
-                                rule("standard:source-indentation") {
-                                    options.put("indentSize", "2")
-                                }
-                            }
-                        }
-                        """.trimIndent(),
-                ),
-            )
+        val project = testProject(twoSpaceIndentationBuildScript())
         val path = "src/main/sqldelight/com/example/Items.sq"
         project.write(
             path,
@@ -1451,6 +1448,20 @@ class SqlDelightCheckGradlePluginTest {
 
         $extraConfiguration
         """.trimIndent()
+
+    private fun twoSpaceIndentationBuildScript(): String =
+        sqlDelightBuildScript(
+            extraConfiguration =
+                """
+                sqldelightCheck {
+                    rules {
+                        rule("standard:source-indentation") {
+                            options.put("indentSize", "2")
+                        }
+                    }
+                }
+                """.trimIndent(),
+        )
 
     private fun finalNewlineSeverityBuildScript(severity: String): String =
         sqlDelightBuildScript(

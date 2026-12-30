@@ -1,0 +1,13 @@
+prices:
+WITH
+  expensive AS (
+    SELECT id
+    FROM items
+    WHERE price > 100
+  ),
+  active AS (
+    SELECT id
+    FROM expensive
+  )
+SELECT id
+FROM active;
