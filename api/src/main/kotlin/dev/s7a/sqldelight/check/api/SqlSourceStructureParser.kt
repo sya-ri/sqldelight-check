@@ -229,9 +229,9 @@ private fun List<SqlSourceTokenContext>.addClauseBlocksTo(
     // A closing token still has the depth of the contents it closes. It ends
     // an inner clause even if a sibling subquery later uses the same depth.
     val boundaries = BooleanArray(size)
-    blocks.forEach { (val kind, val endTokenIndex) ->
-        if (kind != SqlSourceBlockKind.Statement) {
-            boundaries[endTokenIndex - 1] = true
+    blocks.forEach { block ->
+        if (block.kind != SqlSourceBlockKind.Statement) {
+            boundaries[block.endTokenIndex - 1] = true
         }
     }
     starts.forEach { start -> boundaries[start.context.index] = true }
@@ -288,11 +288,11 @@ private fun List<SqlSourceTokenContext>.clauseEndTokenIndex(
     boundaries: BooleanArray,
 ): Int {
     for (index in start.index + 1 until size) {
-        (val statementIndex, val parenthesisDepth, val caseDepth) = this[index]
-        if (statementIndex != start.statementIndex) return index
+        val candidate = this[index]
+        if (candidate.statementIndex != start.statementIndex) return index
         if (boundaries[index] &&
-            parenthesisDepth == start.parenthesisDepth &&
-            caseDepth == start.caseDepth
+            candidate.parenthesisDepth == start.parenthesisDepth &&
+            candidate.caseDepth == start.caseDepth
         ) {
             return index
         }
