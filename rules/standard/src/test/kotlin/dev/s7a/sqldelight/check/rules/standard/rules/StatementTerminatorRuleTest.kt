@@ -4,14 +4,49 @@ import dev.s7a.sqldelight.check.api.DialectId
 import dev.s7a.sqldelight.check.api.FixSafety
 import dev.s7a.sqldelight.check.api.SqlDialect
 import dev.s7a.sqldelight.check.api.SqlDialectSourcePattern
-import dev.s7a.sqldelight.check.api.SqlDialectSourcePatterns
 import dev.s7a.sqldelight.check.api.SqlDialectSourcePatternRole.SqlDelightStatementStart
 import dev.s7a.sqldelight.check.api.SqlDialectSourcePatternRole.StatementContinuation
 import dev.s7a.sqldelight.check.api.SqlDialectSourcePatternRole.StatementStart
+import dev.s7a.sqldelight.check.api.SqlDialectSourcePatterns
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
 class StatementTerminatorRuleTest {
+    @Test
+    fun `does not add terminators between a CTE an insert and a union query`() {
+        StatementTerminatorRule().assertDiagnosticCount(
+            """
+            WITH ids AS (SELECT id FROM items)
+            INSERT INTO results (id)
+            SELECT id FROM ids
+            UNION ALL
+            SELECT id FROM defaults;
+            """.asSqlDelightFile(),
+            0,
+        )
+    }
+
+    @Test
+    fun `adds a missing terminator after a quoted expression and before a comment`() {
+        StatementTerminatorRule().assertAllFixes(
+            "getText:\nSELECT 'quoted; ()' -- value\n",
+            "getText:\nSELECT 'quoted; ()'; -- value\n",
+        )
+    }
+
+    @Test
+    fun `does not terminate the closing brace of a statement group`() {
+        StatementTerminatorRule().assertDiagnosticCount(
+            """
+            save {
+                DELETE FROM items WHERE id = :id;
+                INSERT INTO items (id) VALUES (:id);
+            }
+            """.asSqlDelightFile(),
+            0,
+        )
+    }
+
     @Test
     fun `reports missing terminator at end of sqm statement`() {
         val content =

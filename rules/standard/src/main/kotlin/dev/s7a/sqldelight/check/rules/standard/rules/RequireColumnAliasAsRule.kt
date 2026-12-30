@@ -28,7 +28,7 @@ public class RequireColumnAliasAsRule : Rule {
         reporter: DiagnosticReporter,
     ) {
         val content = context.file.content
-        content.resultColumnAliases(context.database.dialect.sourcePatterns)
+        context.resultColumnAliases()
             .filterNot { alias -> alias.usesAs }
             .forEach { alias ->
                 reporter.report(

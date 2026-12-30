@@ -6,6 +6,19 @@ import kotlin.test.assertEquals
 
 class ClauseKeywordNewlineRuleTest {
     @Test
+    fun `reports each clause only once across a compound select`() {
+        val input =
+            """
+            SELECT id FROM items
+            UNION ALL
+            SELECT id FROM archived WHERE active = 1
+            ORDER BY id;
+            """.asSqlDelightFile()
+
+        ClauseKeywordNewlineRule().assertDiagnosticCount(input, 3)
+    }
+
+    @Test
     fun `reports top-level clause keywords after other code on multiline select statements`() {
         val content =
             """

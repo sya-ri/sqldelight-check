@@ -2,6 +2,7 @@ package dev.s7a.sqldelight.check.rules.standard.rules
 
 import dev.s7a.sqldelight.check.api.Fix
 import dev.s7a.sqldelight.check.api.FixSafety
+import dev.s7a.sqldelight.check.api.SqlDialectSourceTerm
 import dev.s7a.sqldelight.check.api.TextEdit
 import dev.s7a.sqldelight.check.rule.api.rangeAtOffsets
 
@@ -79,7 +80,7 @@ internal fun String.deleteAliasFix(
 ): Fix {
     val previous = sqlTokens().lastOrNull { token -> token.endOffset <= aliasStartOffset }
     val startOffset =
-        if (previous?.isTerm(dev.s7a.sqldelight.check.api.SqlDialectSourceTerm.As) == true) {
+        if (previous?.isTerm(SqlDialectSourceTerm.As) == true) {
             inlineWhitespaceStartBefore(previous.startOffset)
         } else {
             inlineWhitespaceStartBefore(aliasStartOffset)
@@ -92,20 +93,12 @@ internal fun String.moveLeadingTokenToPreviousLineFix(
     endOffset: Int,
     title: String,
     prefix: String = "",
-): Fix {
+): Fix? {
     val lines = linesWithRanges()
-    val line = lines.lineContaining(startOffset)
-    val previousLine = line?.let { current -> lines.lastOrNull { candidate -> candidate.number == current.number - 1 } }
-    val tokenText = substring(startOffset, endOffset)
-    return Fix(
-        title = title,
-        safety = FixSafety.Unsafe,
-        edits =
-            listOfNotNull(
-                previousLine?.let { TextEdit(range = rangeAtOffsets(it.endOffset, it.endOffset), replacement = "$prefix$tokenText") },
-                TextEdit(range = rangeAtOffsets(startOffset, endOffset), replacement = ""),
-            ),
-    )
+    val line = lines.lineContaining(startOffset) ?: return null
+    val target = lines.getOrNull(line.number - 2)?.lastCodeEndOffset ?: return null
+    if (target == 0) return null
+    return moveTokenAfterFix(startOffset, endOffset, target, title, prefix)
 }
 
 internal fun String.moveTokenAfterFix(
@@ -113,13 +106,27 @@ internal fun String.moveTokenAfterFix(
     sourceEndOffset: Int,
     targetEndOffset: Int,
     title: String,
-): Fix =
-    Fix(
+    prefix: String = " ",
+): Fix {
+    val line = linesWithRanges().lineContaining(sourceStartOffset)
+    val deletion =
+        if (
+            line != null &&
+            line.firstNonWhitespaceOffset == sourceStartOffset &&
+            line.text.substring(sourceEndOffset - line.startOffset).isBlank()
+        ) {
+            rangeAtOffsets(line.startOffset, line.newlineEndOffset)
+        } else {
+            rangeAtOffsets(sourceStartOffset, sourceEndOffset)
+        }
+    val token = prefix + substring(sourceStartOffset, sourceEndOffset)
+    return Fix(
         title = title,
         safety = FixSafety.Unsafe,
         edits =
             listOf(
-                TextEdit(range = rangeAtOffsets(targetEndOffset, targetEndOffset), replacement = " ${substring(sourceStartOffset, sourceEndOffset)}"),
-                TextEdit(range = rangeAtOffsets(sourceStartOffset, sourceEndOffset), replacement = ""),
+                TextEdit(range = rangeAtOffsets(targetEndOffset, targetEndOffset), replacement = token),
+                TextEdit(range = deletion, replacement = ""),
             ),
     )
+}

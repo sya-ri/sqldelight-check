@@ -24,7 +24,7 @@ public class NoSelectStarInViewRule : Rule {
         val viewStarts = content.viewNameTokens().map { token -> token.startOffset }.toList()
         if (viewStarts.isEmpty()) return
 
-        content.sourceSelectClauseTargets()
+        context.sourceSelectClauseTargets()
             .filter { clause -> viewStarts.any { viewStart -> viewStart < clause.select.startOffset && content.statementEndAfter(viewStart) >= clause.select.startOffset } }
             .flatMap { clause -> clause.targets }
             .filter { target -> content.substring(target.startOffset, target.endOffset).trim() == "*" }

@@ -26,7 +26,7 @@ public class UseIsNullRule : Rule {
         reporter: DiagnosticReporter,
     ) {
         val content = context.file.content
-        val tokens = content.sqlTokens().toList()
+        val tokens by lazy(LazyThreadSafetyMode.NONE) { content.sqlTokens().toList() }
         content
             .sqlCharacters()
             .mapNotNull { character -> content.comparisonOperatorAt(character.offset) }
@@ -34,11 +34,12 @@ public class UseIsNullRule : Rule {
             .forEach { operator ->
                 val operatorText = content.substring(operator.startOffset, operator.endOffset)
                 if (operatorText !in setOf("=", "!=", "<>")) return@forEach
-                if (tokens.lastTermBefore(operator.startOffset, nullComparisonClauseTerms) == SqlDialectSourceTerm.Set) return@forEach
 
                 val rightStart = content.horizontalWhitespaceEndAfter(operator.endOffset)
                 val rightToken = content.identifierTokenAt(rightStart) ?: return@forEach
                 if (!rightToken.isTerm(SqlDialectSourceTerm.Null)) return@forEach
+
+                if (tokens.lastTermBefore(operator.startOffset, nullComparisonClauseTerms) == SqlDialectSourceTerm.Set) return@forEach
 
                 val replacement = replacementFor(operatorText, isUppercase = rightToken.text.first().isUpperCase())
                 val range = content.rangeAtOffsets(operator.startOffset, operator.endOffset)

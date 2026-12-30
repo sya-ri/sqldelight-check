@@ -5,6 +5,43 @@ import kotlin.test.assertEquals
 
 class RequireParenthesesForMixedBooleanOperatorsRuleTest {
     @Test
+    fun `keeps CASE conditions separate from the containing predicate`() {
+        RequireParenthesesForMixedBooleanOperatorsRule().assertDiagnosticCount(
+            """
+            SELECT id FROM items
+            WHERE active AND CASE WHEN visible OR featured THEN 1 ELSE 0 END = 1;
+            """.asSqlDelightFile(),
+            0,
+        )
+    }
+
+    @Test
+    fun `does not combine operators in sibling groups and nested predicates`() {
+        RequireParenthesesForMixedBooleanOperatorsRule().assertDiagnosticCount(
+            """
+            SELECT id
+            FROM items
+            WHERE (enabled AND visible)
+                OR (archived OR hidden)
+                OR EXISTS (SELECT 1 FROM stock WHERE available AND reserved);
+            """.asSqlDelightFile(),
+            0,
+        )
+    }
+
+    @Test
+    fun `reports a nested mixed predicate once`() {
+        RequireParenthesesForMixedBooleanOperatorsRule().assertDiagnosticCount(
+            """
+            SELECT id FROM items
+            WHERE EXISTS (SELECT 1 FROM stock WHERE available AND reserved OR pending)
+                AND visible;
+            """.asSqlDelightFile(),
+            1,
+        )
+    }
+
+    @Test
     fun `reports mixed and and or in where predicates`() {
         val diagnostics =
             RequireParenthesesForMixedBooleanOperatorsRule().diagnostics(

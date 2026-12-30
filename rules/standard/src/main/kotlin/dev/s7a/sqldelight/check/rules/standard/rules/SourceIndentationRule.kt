@@ -5,6 +5,9 @@ import dev.s7a.sqldelight.check.api.FixSafety
 import dev.s7a.sqldelight.check.api.RuleDiagnostic
 import dev.s7a.sqldelight.check.api.RuleId
 import dev.s7a.sqldelight.check.api.Severity
+import dev.s7a.sqldelight.check.api.SourceFileKind
+import dev.s7a.sqldelight.check.api.SourcePosition
+import dev.s7a.sqldelight.check.api.SourceRange
 import dev.s7a.sqldelight.check.api.SqlDialectSourcePatternRole
 import dev.s7a.sqldelight.check.api.SqlSourceBlock
 import dev.s7a.sqldelight.check.api.SqlSourceBlockKind
@@ -15,17 +18,14 @@ import dev.s7a.sqldelight.check.rule.api.DiagnosticReporter
 import dev.s7a.sqldelight.check.rule.api.Rule
 import dev.s7a.sqldelight.check.rule.api.RuleContext
 import dev.s7a.sqldelight.check.rule.api.positiveIntOption
-import dev.s7a.sqldelight.check.rule.api.rangeAtOffsets
 
 private const val DEFAULT_INDENT_SIZE = 4
 
 /**
  * Reports SQL lines whose indentation does not match their source structure.
  *
- * The rule only checks multiline statements. Clause starts align with their
- * source block nesting, while clause contents and expression continuations are
- * indented one level deeper. Subquery bodies are indented inside their
- * parenthesized source block.
+ * Clause contents are indented one level. Multiline expressions, subqueries and
+ * CASE blocks align their closing token with the line that opened the block.
  */
 public class SourceIndentationRule : Rule {
     private val indentSizeOption by positiveIntOption("indentSize", DEFAULT_INDENT_SIZE)
@@ -40,28 +40,18 @@ public class SourceIndentationRule : Rule {
     ) {
         val content = context.file.content
         val indentSize = context.options[indentSizeOption]
-        val lines = content.linesWithRanges()
-        val structure = context.sourceStructure
+        val layout = SourceLayout(context.sourceStructure, content, context.file.kind == SourceFileKind.Query)
         val mappedTypes = content.mappedTypeNames(context.database.dialect.sourcePatterns).toList()
-        val statementBlocks =
-            structure.blocks
-                .filter { block -> block.kind == SqlSourceBlockKind.Statement }
-                .associateBy { block -> block.statementIndex }
+        content.linesWithRanges().forEach { line ->
+            val first = line.firstNonWhitespaceOffset ?: return@forEach
+            val level = layout.consumeLine(first, line.endOffset) ?: return@forEach
+            if (line.startsInsideLiteralOrComment) return@forEach
+            if (mappedTypes.hasBindingStartAt(first) || mappedTypes.containsOffset(first)) return@forEach
 
-        lines.forEach { line ->
-            val firstContentOffset = line.firstNonWhitespaceOffset ?: return@forEach
-            if (mappedTypes.hasBindingStartAt(firstContentOffset)) return@forEach
-            if (mappedTypes.containsOffset(firstContentOffset)) return@forEach
-            val tokenContext = structure.contextAtOffset(firstContentOffset) ?: return@forEach
-            if (tokenContext.isCreateIndexOnContinuation(structure)) return@forEach
-            val statementBlock = statementBlocks[tokenContext.statementIndex] ?: return@forEach
-            if (!content.hasNewlineBetween(statementBlock.startOffset, statementBlock.endOffset)) return@forEach
-
-            val expectedIndentation = " ".repeat(tokenContext.expectedIndentationLevel(structure) * indentSize)
-            val actualIndentation = line.text.takeWhile { character -> character == ' ' || character == '\t' }
-            if (actualIndentation == expectedIndentation) return@forEach
-
-            val range = content.rangeAtOffsets(line.startOffset, line.startOffset + actualIndentation.length)
+            val actualLength = first - line.startOffset
+            val expectedLength = level * indentSize
+            if (actualLength == expectedLength && line.text.take(actualLength).all { it == ' ' }) return@forEach
+            val range = SourceRange(SourcePosition(line.number, 1), SourcePosition(line.number, actualLength + 1))
             reporter.report(
                 RuleDiagnostic(
                     severity = defaultSeverity,
@@ -74,7 +64,7 @@ public class SourceIndentationRule : Rule {
                             Fix(
                                 title = "Align SQL source indentation",
                                 safety = FixSafety.Safe,
-                                edits = listOf(TextEdit(range = range, replacement = expectedIndentation)),
+                                edits = listOf(TextEdit(range = range, replacement = " ".repeat(expectedLength))),
                             ),
                         ),
                 ),
@@ -83,181 +73,110 @@ public class SourceIndentationRule : Rule {
     }
 }
 
-private fun SqlSourceTokenContext.expectedIndentationLevel(
-    structure: SqlSourceStructure,
-): Int {
-    val blockIndentation = sourceBlockDepth(structure)
-    val subqueryBodyIndentation = subqueryBodyDepth(structure)
-    val clauseIndentation = if (isClauseContinuation(structure)) 1 else 0
-    val continuationIndentation = if (isExpressionContinuation()) 1 else 0
-    val columnConstraintIndentation = if (isColumnConstraintContinuation(structure)) 1 else 0
-    val caseIndentation = if (isCaseContinuation(structure)) 1 else 0
-    val standaloneSubqueryAdjustment = if (isStandaloneSubqueryBody(structure)) -1 else 0
-    return blockIndentation +
-        subqueryBodyIndentation +
-        maxOf(clauseIndentation, continuationIndentation) +
-        columnConstraintIndentation +
-        caseIndentation +
-        standaloneSubqueryAdjustment
-}
+private class SourceLayout(
+    private val structure: SqlSourceStructure,
+    private val content: String,
+    private val allowGroups: Boolean,
+) {
+    private val multilineStatements =
+        structure.blocks
+            .filter { it.kind == SqlSourceBlockKind.Statement && content.hasNewlineBetween(it.startOffset, it.endOffset) }
+            .mapTo(mutableSetOf()) { it.statementIndex }
+    private val openingBlocks =
+        structure.blocks
+            .filter {
+                it.kind == SqlSourceBlockKind.ParenthesizedExpression ||
+                    it.kind == SqlSourceBlockKind.Subquery ||
+                    it.kind == SqlSourceBlockKind.CaseExpression
+            }
+            .associateBy { it.startTokenIndex }
 
-private fun SqlSourceTokenContext.sourceBlockDepth(structure: SqlSourceStructure): Int =
-    structure.blocks.count { block ->
-        block.isIndentingBlock &&
-            block.contains(this) &&
-            index > block.startTokenIndex &&
-            !isClosingTokenOf(block)
+    private val scopes = ArrayDeque<Scope>().apply { add(Scope(level = 0)) }
+    private var tokenIndex = 0
+
+    fun consumeLine(first: Int, end: Int): Int? {
+        val next = structure.tokens.getOrNull(tokenIndex) ?: return null
+        val token = next.takeIf { it.token.startOffset == first }
+        val level = scopes.last().lineLevel(token, structure)
+        val inGroup = scopes.size > 1 && scopes[1].block == null
+        while (tokenIndex < structure.tokens.size && structure.tokens[tokenIndex].token.startOffset < end) {
+            consumeToken(structure.tokens[tokenIndex++], level)
+        }
+        if (!inGroup && next.statementIndex !in multilineStatements) return null
+        // Source tokens omit literals, quoted names and named binds.
+        if (token == null && content[first] !in valuePrefixes) return null
+        return level
     }
 
-private fun SqlSourceTokenContext.subqueryBodyDepth(structure: SqlSourceStructure): Int =
-    structure.blocks.count { block ->
-        block.kind == SqlSourceBlockKind.Subquery &&
-            block.contains(this) &&
-            index > block.startTokenIndex &&
-            !isClosingTokenOf(block)
-    }
-
-private val SqlSourceBlock.isIndentingBlock: Boolean
-    get() =
-        kind == SqlSourceBlockKind.ParenthesizedExpression ||
-            kind == SqlSourceBlockKind.Subquery
-
-private fun SqlSourceTokenContext.isClosingTokenOf(block: SqlSourceBlock): Boolean =
-    index == block.endTokenIndex - 1 && token.normalizedText == ")"
-
-private fun SqlSourceTokenContext.isClosingTokenOfSubquery(structure: SqlSourceStructure): Boolean =
-    token.normalizedText == ")" &&
-        structure.blocks.any { block -> block.kind == SqlSourceBlockKind.Subquery && isClosingTokenOf(block) }
-
-private fun SqlSourceTokenContext.isCreateIndexOnContinuation(structure: SqlSourceStructure): Boolean {
-    if (token.normalizedText != "on") return false
-    val statementTokens = structure.tokensInStatement(statementIndex)
-    val first = statementTokens.firstOrNull() ?: return false
-    return first.matches(SqlDialectSourcePatternRole.CreateIndexStatementStart)
-}
-
-private fun SqlSourceTokenContext.isClauseContinuation(structure: SqlSourceStructure): Boolean {
-    if (isClauseStart()) return false
-    if (isClosingTokenOfSubquery(structure) && !isInsideCaseExpression(structure)) return false
-    if (isCreateTableItemStart(structure)) return false
-    if (isCreateTableClosingParenthesis(structure)) return false
-    val clause = structure.innermostClauseContaining(this) ?: return false
-    if (clause.startsInsertListClause(structure) && isInsideParenthesizedBlockAfter(structure, clause.startTokenIndex)) {
-        return false
-    }
-    return index > clause.startTokenIndex
-}
-
-private fun SqlSourceStructure.innermostClauseContaining(context: SqlSourceTokenContext): SqlSourceBlock? {
-    var result: SqlSourceBlock? = null
-    blocks.forEach { block ->
-        val current = result
-        if (
-            block.kind == SqlSourceBlockKind.Clause &&
-            block.contains(context) &&
-            (current == null || block.size < current.size)
-        ) {
-            result = block
+    private fun consumeToken(token: SqlSourceTokenContext, level: Int) {
+        val block = openingBlocks[token.index]
+        val scope = scopes.last()
+        when {
+            scope.closesAt(token) -> scopes.removeLast()
+            block != null -> scopes.addLast(Scope(level + 1, block))
+            allowGroups && token.token.text == "{" -> scopes.addLast(Scope(level + 1))
+            token.token.text == ";" -> scope.inClause = false
+            token.startsClause() -> scope.inClause = true
         }
     }
-    return result
 }
 
-private fun SqlSourceTokenContext.isStandaloneSubqueryBody(structure: SqlSourceStructure): Boolean =
-    !isInsideCaseExpression(structure) &&
-        structure.blocks.any { block ->
-            block.kind == SqlSourceBlockKind.Subquery &&
-                block.contains(this) &&
-                index > block.startTokenIndex &&
-                !isClosingTokenOf(block)
+private const val valuePrefixes = ":'\"`[$"
+
+private class Scope(
+    val level: Int,
+    val block: SqlSourceBlock? = null,
+) {
+    var inClause = false
+
+    fun closesAt(token: SqlSourceTokenContext): Boolean =
+        if (block != null) token.index == block.endTokenIndex - 1 else level > 0 && token.token.text == "}"
+
+    fun lineLevel(token: SqlSourceTokenContext?, structure: SqlSourceStructure): Int {
+        if (token != null && closesAt(token)) return level - 1
+        if (block?.kind == SqlSourceBlockKind.CaseExpression) {
+            return if (token?.token?.normalizedText in caseBranches) level else level + 1
         }
-
-private fun SqlSourceTokenContext.isInsideCaseExpression(structure: SqlSourceStructure): Boolean =
-    structure.innermostCaseContaining(this) != null
-
-private fun SqlSourceTokenContext.isExpressionContinuation(): Boolean =
-    !isClauseStart() &&
-        (
-            matches(SqlDialectSourcePatternRole.BooleanOperator) ||
-                matches(SqlDialectSourcePatternRole.ExpressionContinuation) ||
-                matches(SqlDialectSourcePatternRole.ParenthesizedExpressionContinuation)
-        )
-
-private fun SqlSourceTokenContext.isClauseStart(): Boolean =
-    matches(SqlDialectSourcePatternRole.ClauseBoundary) ||
-        matches(SqlDialectSourcePatternRole.MajorClauseStart)
-
-private fun SqlSourceTokenContext.isCreateTableItemStart(structure: SqlSourceStructure): Boolean {
-    val previous = structure.previousToken(this) ?: return false
-    if (previous.token.normalizedText != "," || previous.parenthesisDepth != parenthesisDepth) return false
-
-    val statementTokens = structure.tokensInStatement(statementIndex)
-    val first = statementTokens.firstOrNull() ?: return false
-    if (!first.matches(SqlDialectSourcePatternRole.CreateTableStatementStart)) return false
-
-    return parenthesisDepth == statementTokens.dropWhile { context -> context.index <= first.index }
-        .firstOrNull { context -> context.token.normalizedText == "(" }
-        ?.let { open -> open.parenthesisDepth + 1 }
-}
-
-private fun SqlSourceTokenContext.isCreateTableClosingParenthesis(structure: SqlSourceStructure): Boolean {
-    if (token.normalizedText != ")") return false
-
-    val statementTokens = structure.tokensInStatement(statementIndex)
-    val first = statementTokens.firstOrNull() ?: return false
-    if (!first.matches(SqlDialectSourcePatternRole.CreateTableStatementStart)) return false
-
-    val open =
-        statementTokens
-            .dropWhile { context -> context.index <= first.index }
-            .firstOrNull { context -> context.token.normalizedText == "(" }
-            ?: return false
-    return parenthesisDepth == open.parenthesisDepth + 1
+        if (token?.token?.normalizedText == "on") {
+            val statement = structure.tokensInStatement(token.statementIndex).first()
+            if (token.parenthesisDepth == 0 && statement.matches(SqlDialectSourcePatternRole.CreateIndexStatementStart)) return level + 1
+            if (token.parenthesisDepth == 1 && block?.kind == SqlSourceBlockKind.ParenthesizedExpression &&
+                statement.matches(SqlDialectSourcePatternRole.CreateTableStatementStart)
+            ) {
+                return level + 1
+            }
+        }
+        if (token?.startsClause() == true) return level
+        if (block?.kind == SqlSourceBlockKind.ParenthesizedExpression) {
+            val introducer = structure.tokens.getOrNull(block.startTokenIndex - 1)?.token?.normalizedText
+            if (introducer == "over" && inClause) {
+                return if (token?.token?.normalizedText in windowFrameStarts) level else level + 1
+            }
+            if (token != null && token.matches(SqlDialectSourcePatternRole.BooleanOperator) &&
+                introducer == "check"
+            ) {
+                return level + 1
+            }
+            if (token != null && token.isColumnConstraintContinuation(structure)) return level + 1
+            return level
+        }
+        return if (inClause) level + 1 else level
+    }
 }
 
 private fun SqlSourceTokenContext.isColumnConstraintContinuation(structure: SqlSourceStructure): Boolean {
-    if (!matches(SqlDialectSourcePatternRole.ColumnConstraintStart)) return false
-    val previous = structure.previousToken(this) ?: return false
-    return previous.token.normalizedText != "," &&
-        previous.token.normalizedText != "(" &&
-        previous.parenthesisDepth == parenthesisDepth
+    if (parenthesisDepth != 1 || !matches(SqlDialectSourcePatternRole.ColumnConstraintStart)) return false
+    val previous = structure.tokens.getOrNull(index - 1) ?: return false
+    return previous.token.text != "," &&
+        previous.token.text != "(" &&
+        structure.tokensInStatement(statementIndex).first().matches(SqlDialectSourcePatternRole.CreateTableStatementStart)
 }
 
-private fun SqlSourceStructure.previousToken(context: SqlSourceTokenContext): SqlSourceTokenContext? =
-    tokens.getOrNull(context.index - 1)
+private fun SqlSourceTokenContext.startsClause(): Boolean =
+    matches(SqlDialectSourcePatternRole.ClauseBoundary) ||
+        matches(SqlDialectSourcePatternRole.MajorClauseStart) ||
+        matches(SqlDialectSourcePatternRole.SqlDelightExecutableStatementStart) ||
+        matches(SqlDialectSourcePatternRole.SelectListStart) ||
+        token.normalizedText == "with"
 
-private fun SqlSourceBlock.startsInsertListClause(structure: SqlSourceStructure): Boolean {
-    val start = structure.tokens.getOrNull(startTokenIndex) ?: return false
-    return start.token.normalizedText == "into" || start.token.normalizedText == "values"
-}
-
-private fun SqlSourceTokenContext.isInsideParenthesizedBlockAfter(
-    structure: SqlSourceStructure,
-    startTokenIndex: Int,
-): Boolean =
-    structure.blocks.any { block ->
-        block.kind == SqlSourceBlockKind.ParenthesizedExpression &&
-            block.contains(this) &&
-            block.startTokenIndex > startTokenIndex &&
-            index > block.startTokenIndex
-    }
-
-private fun SqlSourceTokenContext.isCaseContinuation(structure: SqlSourceStructure): Boolean {
-    val case = structure.innermostCaseContaining(this) ?: return false
-    return index > case.startTokenIndex && token.normalizedText != "end"
-}
-
-private fun SqlSourceStructure.innermostCaseContaining(context: SqlSourceTokenContext): SqlSourceBlock? {
-    var result: SqlSourceBlock? = null
-    blocks.forEach { block ->
-        val current = result
-        if (
-            block.kind == SqlSourceBlockKind.CaseExpression &&
-            block.contains(context) &&
-            (current == null || block.size < current.size)
-        ) {
-            result = block
-        }
-    }
-    return result
-}
+private val caseBranches = setOf("when", "then", "else")

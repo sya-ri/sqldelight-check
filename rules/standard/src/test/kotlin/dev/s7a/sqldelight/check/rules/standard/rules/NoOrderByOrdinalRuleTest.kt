@@ -5,6 +5,17 @@ import kotlin.test.assertEquals
 
 class NoOrderByOrdinalRuleTest {
     @Test
+    fun `reports ordinal references before trailing comments`() {
+        NoOrderByOrdinalRule().assertDiagnosticCount(
+            """
+            SELECT id, name FROM items
+            ORDER BY 1 DESC /* priority */, name;
+            """.asSqlDelightFile(),
+            1,
+        )
+    }
+
+    @Test
     fun `reports order by ordinal references`() {
         val diagnostics =
             NoOrderByOrdinalRule().diagnostics(

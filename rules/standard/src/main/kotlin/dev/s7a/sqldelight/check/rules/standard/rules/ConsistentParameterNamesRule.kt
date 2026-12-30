@@ -1,15 +1,14 @@
 package dev.s7a.sqldelight.check.rules.standard.rules
 
-import dev.s7a.sqldelight.check.rule.api.rangeAtOffsets
-
 import dev.s7a.sqldelight.check.api.RuleDiagnostic
 import dev.s7a.sqldelight.check.api.RuleId
 import dev.s7a.sqldelight.check.api.Severity
-import dev.s7a.sqldelight.check.api.SqlDialectSourceTerm
 import dev.s7a.sqldelight.check.api.SourceFileKind
+import dev.s7a.sqldelight.check.api.SqlDialectSourceTerm
 import dev.s7a.sqldelight.check.rule.api.DiagnosticReporter
 import dev.s7a.sqldelight.check.rule.api.Rule
 import dev.s7a.sqldelight.check.rule.api.RuleContext
+import dev.s7a.sqldelight.check.rule.api.rangeAtOffsets
 
 /**
  * Reports repeated predicates on the same column that use different named parameters.
@@ -27,8 +26,8 @@ public class ConsistentParameterNamesRule : Rule {
 
         val content = context.file.content
         val seen = mutableMapOf<Triple<Int, String, String>, NamedParameterPredicate>()
-        content.namedParameterPredicates().forEach { predicate ->
-            val key = Triple(predicate.statementStartOffset, predicate.column.lowercase(), predicate.operator.lowercase())
+        context.namedParameterPredicates().forEach { predicate ->
+            val key = Triple(predicate.statementIndex, predicate.column.lowercase(), predicate.operator.lowercase())
             val previous = seen[key]
             if (previous == null) {
                 seen[key] = predicate
@@ -51,25 +50,27 @@ private data class NamedParameterPredicate(
     val column: String,
     val operator: String,
     val parameter: String,
-    val statementStartOffset: Int,
+    val statementIndex: Int,
     val parameterStartOffset: Int,
     val parameterEndOffset: Int,
 )
 
-private fun String.namedParameterPredicates(): Sequence<NamedParameterPredicate> =
+private fun RuleContext.namedParameterPredicates(): Sequence<NamedParameterPredicate> =
     sequence {
-        val tokens = sqlTokens().toList()
-        tokens.forEachIndexed { index, token ->
-            val operator = nextComparisonOperatorAfter(token.endOffset) ?: return@forEachIndexed
-            val parameter = namedParameterAfter(operator.endOffset) ?: return@forEachIndexed
-            val previous = tokens.getOrNull(index - 1)
-            if (previous != null && parameterColumnPrefixTerms.any { term -> previous.isTerm(term) }) return@forEachIndexed
+        val tokens = sourceStructure.tokens
+        for (candidate in tokens) {
+            val token = candidate.token
+            if (!token.text.first().isIdentifierStart()) continue
+            val operator = file.content.nextComparisonOperatorAfter(token.endOffset) ?: continue
+            val parameter = file.content.namedParameterAfter(operator.endOffset) ?: continue
+            val previous = tokens.getOrNull(candidate.index - 1)
+            if (previous != null && parameterColumnPrefixTerms.any { previous.isSourceTerm(it) }) continue
             yield(
                 NamedParameterPredicate(
                     column = token.text,
                     operator = operator.text,
                     parameter = parameter.name,
-                    statementStartOffset = statementStartBefore(token.startOffset),
+                    statementIndex = candidate.statementIndex,
                     parameterStartOffset = parameter.startOffset,
                     parameterEndOffset = parameter.endOffset,
                 ),
@@ -105,15 +106,6 @@ private fun String.nextComparisonOperatorAfter(offset: Int): ParameterComparison
         getOrNull(index) == '=' -> ParameterComparisonOperator("=", index + 1)
         else -> null
     }
-}
-
-private fun String.statementStartBefore(offset: Int): Int {
-    val previousSemicolon =
-        sqlCharacters()
-            .takeWhile { character -> character.offset < offset }
-            .lastOrNull { character -> character.value == ';' }
-            ?.offset
-    return previousSemicolon?.plus(1) ?: 0
 }
 
 private fun String.namedParameterAfter(offset: Int): NamedParameter? {

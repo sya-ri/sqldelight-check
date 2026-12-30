@@ -5,6 +5,21 @@ import kotlin.test.assertEquals
 
 class RequireQueryLabelRuleTest {
     @Test
+    fun `the closing brace ends the label shared by all group members`() {
+        val diagnostics =
+            RequireQueryLabelRule().diagnostics(
+                """
+                save {
+                    INSERT INTO items (id) VALUES (:id);
+                    UPDATE stock SET quantity = :quantity WHERE item_id = :id;
+                }
+                SELECT id FROM items;
+                """.asSqlDelightFile(),
+            )
+        assertEquals(5, diagnostics.single().range?.start?.line)
+    }
+
+    @Test
     fun `reports executable statements without query labels`() {
         val diagnostics =
             RequireQueryLabelRule().diagnostics(

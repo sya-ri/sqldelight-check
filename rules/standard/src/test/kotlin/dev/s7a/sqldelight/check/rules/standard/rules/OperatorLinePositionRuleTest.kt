@@ -6,6 +6,14 @@ import kotlin.test.assertEquals
 
 class OperatorLinePositionRuleTest {
     @Test
+    fun `moves an operator before the trailing comment on the expression`() {
+        OperatorLinePositionRule().assertAllFixes(
+            "SELECT price -- subtotal\n    +\n    tax\nFROM items;\n",
+            "SELECT price + -- subtotal\n    tax\nFROM items;\n",
+        )
+    }
+
+    @Test
     fun `reports line-leading comparison and binary operators in sq queries`() {
         val content =
             """

@@ -3,7 +3,7 @@ package dev.s7a.sqldelight.check.rules.standard.rules
 import dev.s7a.sqldelight.check.api.RuleDiagnostic
 import dev.s7a.sqldelight.check.api.RuleId
 import dev.s7a.sqldelight.check.api.Severity
-import dev.s7a.sqldelight.check.api.skipSqlQuoted
+import dev.s7a.sqldelight.check.api.sqlQuotedEndAt
 import dev.s7a.sqldelight.check.rule.api.DiagnosticReporter
 import dev.s7a.sqldelight.check.rule.api.Rule
 import dev.s7a.sqldelight.check.rule.api.RuleContext
@@ -54,7 +54,6 @@ private fun String.quotedIdentifiers(): Sequence<QuotedIdentifier> =
                 when {
                     startsWith("--", index) -> skipLineComment(index)
                     startsWith("/*", index) -> skipBlockComment(index)
-                    this@quotedIdentifiers[index] == '\'' -> skipSqlQuoted(index, '\'')
                     this@quotedIdentifiers[index] == '"' -> {
                         val identifier = quotedIdentifier(index, '"', '"')
                         if (identifier != null) yield(identifier)
@@ -70,7 +69,7 @@ private fun String.quotedIdentifiers(): Sequence<QuotedIdentifier> =
                         if (identifier != null) yield(identifier)
                         identifier?.endOffset ?: length
                     }
-                    else -> index + 1
+                    else -> sqlQuotedEndAt(index) ?: (index + 1)
                 }
         }
     }

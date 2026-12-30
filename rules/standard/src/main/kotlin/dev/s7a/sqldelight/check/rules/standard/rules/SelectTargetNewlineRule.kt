@@ -1,13 +1,12 @@
 package dev.s7a.sqldelight.check.rules.standard.rules
 
-import dev.s7a.sqldelight.check.rule.api.rangeAtOffsets
-
 import dev.s7a.sqldelight.check.api.RuleDiagnostic
 import dev.s7a.sqldelight.check.api.RuleId
 import dev.s7a.sqldelight.check.api.Severity
 import dev.s7a.sqldelight.check.rule.api.DiagnosticReporter
 import dev.s7a.sqldelight.check.rule.api.Rule
 import dev.s7a.sqldelight.check.rule.api.RuleContext
+import dev.s7a.sqldelight.check.rule.api.rangeAtOffsets
 
 /**
  * Reports multiline SELECT lists that do not put every target on its own line.
@@ -22,16 +21,22 @@ public class SelectTargetNewlineRule : Rule {
         reporter: DiagnosticReporter,
     ) {
         val content = context.file.content
-        content.sourceSelectClauseTargets().forEach { clause ->
+        context.sourceSelectClauseTargets().forEach { clause ->
             if (clause.targets.size < 2) return@forEach
-            if (!content.selectTargetListText(clause).contains('\n')) return@forEach
-            if (clause.targets.all { target -> content.isFirstNonWhitespaceAt(target.startOffset) }) {
-                return@forEach
-            }
+            if (!content.hasNewlineBetween(clause.targets.first().startOffset, clause.targets.last().endOffset)) return@forEach
             val misplacedTargetStarts =
-                clause.targets
-                    .filter { target -> !content.isFirstNonWhitespaceAt(target.startOffset) }
-                    .map { target -> target.startOffset }
+                clause.targets.mapIndexedNotNull { index, target ->
+                    // A modifier such as DISTINCT can already start the first
+                    // target line. Moving it beside SELECT must not leave a gap.
+                    val onOwnLine =
+                        if (index == 0) {
+                            content.hasNewlineBetween(clause.select.endOffset, target.startOffset)
+                        } else {
+                            content.isListItemOnOwnLine(target.startOffset)
+                        }
+                    if (onOwnLine) null else target.startOffset
+                }
+            if (misplacedTargetStarts.isEmpty()) return@forEach
 
             reporter.report(
                 RuleDiagnostic(
@@ -46,6 +51,3 @@ public class SelectTargetNewlineRule : Rule {
         }
     }
 }
-
-private fun String.selectTargetListText(clause: SourceSelectClauseTargets): String =
-    substring(clause.targets.first().startOffset, clause.targets.last().endOffset)

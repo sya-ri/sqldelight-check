@@ -11,6 +11,7 @@ internal data class SharedSqlDelightLabel(
 internal fun String.sharedSqlDelightLabels(): Sequence<SharedSqlDelightLabel> =
     sequence {
         linesWithRanges().forEach { line ->
+            if (line.startsInsideLiteralOrComment) return@forEach
             val first = line.firstNonWhitespaceOffset ?: return@forEach
             if (startsWith("--", first) || startsWith("/*", first)) return@forEach
 
@@ -35,6 +36,7 @@ internal fun String.sharedSqlDelightLabels(): Sequence<SharedSqlDelightLabel> =
                     )
                 }
                 else -> {
+                    if ('{' !in line.text) return@forEach
                     val brace = nextSqlCharacterAfter(end)
                     if (brace?.value != '{' || brace.offset > line.endOffset) return@forEach
                     yield(

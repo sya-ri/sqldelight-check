@@ -6,6 +6,73 @@ import kotlin.test.assertEquals
 
 class SelectTargetNewlineRuleTest {
     @Test
+    fun `does not add a second line break when a modifier already starts the first target line`() {
+        for (modifier in listOf("DISTINCT", "ALL")) {
+            SelectTargetNewlineRule().assertAllFixes(
+                "SELECT\n    $modifier id, name,\n    price\nFROM items;\n",
+                "SELECT\n    $modifier id,\nname,\n    price\nFROM items;\n",
+            )
+        }
+    }
+
+    @Test
+    fun `a SELECT without FROM cannot borrow the FROM of a sibling subquery`() {
+        SelectTargetNewlineRule().assertDiagnosticCount(
+            """
+            WITH a AS (SELECT 1 AS id),
+                 b AS (SELECT id, name FROM items)
+            SELECT name FROM b;
+            """.asSqlDelightFile(),
+            0,
+        )
+    }
+
+    @Test
+    fun `recognizes targets without FROM and bind names that look like clauses`() {
+        for (suffix in listOf(" FROM items", "")) {
+            SelectTargetNewlineRule().assertAllFixes(
+                "SELECT :from AS origin, :order AS ordering,\n    :limit AS maximum$suffix;\n",
+                "SELECT\n:from AS origin,\n:order AS ordering,\n    :limit AS maximum$suffix;\n",
+            )
+        }
+    }
+
+    @Test
+    fun `leaves DISTINCT ON parentheses on the SELECT line`() {
+        SelectTargetNewlineRule().assertAllFixes(
+            """
+            SELECT DISTINCT ON (id, version) id,
+                version
+            FROM items;
+            """.asSqlDelightFile(),
+            """
+            SELECT DISTINCT ON (id, version)
+            id,
+                version
+            FROM items;
+            """.asSqlDelightFile(),
+        )
+    }
+
+    @Test
+    fun `keeps SELECT modifiers and trailing comments attached when moving targets`() {
+        SelectTargetNewlineRule().assertAllFixes(
+            """
+            SELECT DISTINCT id, -- stable key
+                name, category
+            FROM items;
+            """.asSqlDelightFile(),
+            """
+            SELECT DISTINCT
+            id, -- stable key
+                name,
+            category
+            FROM items;
+            """.asSqlDelightFile(),
+        )
+    }
+
+    @Test
     fun `reports multiline select list with multiple targets on the select line`() {
         val content =
             """

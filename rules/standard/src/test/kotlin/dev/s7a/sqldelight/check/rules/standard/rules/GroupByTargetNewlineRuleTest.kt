@@ -6,6 +6,19 @@ import kotlin.test.assertEquals
 
 class GroupByTargetNewlineRuleTest {
     @Test
+    fun `group by does not include an outer select target`() {
+        GroupByTargetNewlineRule().assertDiagnosticCount(
+            """
+            SELECT
+                (SELECT COUNT(*) FROM items GROUP BY kind, status) AS amount,
+                COALESCE(name, 'anonymous') AS title
+            FROM groups;
+            """.asSqlDelightFile(),
+            0,
+        )
+    }
+
+    @Test
     fun `reports multiline group by list with multiple targets on one line`() {
         val content =
             """

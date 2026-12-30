@@ -1,8 +1,12 @@
 package dev.s7a.sqldelight.check.rules.standard.rules
 
+import dev.s7a.sqldelight.check.api.SqlDialectSourcePatternRole
+import dev.s7a.sqldelight.check.api.SqlDialectSourceTerm
+import dev.s7a.sqldelight.check.api.SqlSourceToken
+import dev.s7a.sqldelight.check.rule.api.RuleContext
+
 internal data class SourceSelectClauseTargets(
-    val select: SqlToken,
-    val listStartOffset: Int,
+    val select: SqlSourceToken,
     val listEndOffset: Int,
     val targets: List<SourceSelectTarget>,
 )
@@ -13,45 +17,50 @@ internal data class SourceSelectTarget(
     val commaOffset: Int?,
 )
 
-internal fun String.sourceSelectClauseTargets(): List<SourceSelectClauseTargets> {
-    val clauses = mutableListOf<SourceSelectClauseTargets>()
-    selectFromRanges().forEach { select ->
-        val targets = selectTargetsWithCommas(select.selectEndOffset, select.fromStartOffset, select.depth)
-        if (targets.isNotEmpty()) {
-            clauses +=
-                SourceSelectClauseTargets(
-                    select = select.select,
-                    listStartOffset = select.selectEndOffset,
-                    listEndOffset = select.fromStartOffset,
-                    targets = targets,
-                )
-        }
-    }
-    return clauses
-}
-
-private fun String.selectTargetsWithCommas(
-    startOffset: Int,
-    endOffset: Int,
-    depth: Int,
-): List<SourceSelectTarget> {
-    val targets = mutableListOf<SourceSelectTarget>()
-    var targetStart = startOffset
-    var currentDepth = 0
-    sqlCharacters()
-        .takeWhile { character -> character.offset < endOffset }
-        .forEach { character ->
-            when (character.value) {
-                '(' -> currentDepth++
-                ')' -> if (currentDepth > 0) currentDepth--
-                ',' -> if (character.offset >= startOffset && currentDepth == depth) {
-                    trimmedSelectTarget(targetStart, character.offset, character.offset)?.let(targets::add)
-                    targetStart = character.offset + 1
-                }
+internal fun RuleContext.sourceSelectClauseTargets(): List<SourceSelectClauseTargets> = buildList {
+    val content = file.content
+    val tokens = sourceStructure.tokens
+    for (select in tokens) {
+        if (!select.isSourceTerm(SqlDialectSourceTerm.Select)) continue
+        val targets = mutableListOf<SourceSelectTarget>()
+        var start = content.selectListStart(select.token.endOffset, content.length)
+        var end = content.length
+        for (index in select.index + 1 until tokens.size) {
+            val candidate = tokens[index]
+            val token = candidate.token
+            if (token.startOffset < start) continue
+            if (candidate.statementIndex != select.statementIndex) {
+                end = token.startOffset
+                break
+            }
+            if (candidate.parenthesisDepth != select.parenthesisDepth || candidate.caseDepth != select.caseDepth) continue
+            if (token.text == ")" || token.text == ";" ||
+                candidate.matches(SqlDialectSourcePatternRole.MajorClauseStart) ||
+                candidate.matches(SqlDialectSourcePatternRole.SetOperator)
+            ) {
+                end = token.startOffset
+                break
+            }
+            if (token.text == ",") {
+                content.trimmedSelectTarget(start, token.startOffset, token.startOffset)?.let(targets::add)
+                start = token.endOffset
             }
         }
-    trimmedSelectTarget(targetStart, endOffset, commaOffset = null)?.let(targets::add)
-    return targets
+        content.trimmedSelectTarget(start, end, commaOffset = null)?.let(targets::add)
+        if (targets.isNotEmpty()) add(SourceSelectClauseTargets(select.token, end, targets))
+    }
+}
+
+private fun String.selectListStart(startOffset: Int, endOffset: Int): Int {
+    val start = skipWhitespaceAndComments(startOffset, endOffset)
+    val modifier = identifierTokenAt(start) ?: return start
+    if (modifier.isTerm(SqlDialectSourceTerm.All)) return modifier.endOffset
+    if (!modifier.isTerm(SqlDialectSourceTerm.Distinct)) return start
+    val on = identifierTokenAt(skipWhitespaceAndComments(modifier.endOffset, endOffset))
+    if (on == null || !on.isTerm(SqlDialectSourceTerm.On)) return modifier.endOffset
+    val open = skipWhitespaceAndComments(on.endOffset, endOffset)
+    val close = matchingClosingParenthesisOffset(open) ?: return modifier.endOffset
+    return if (close < endOffset) close + 1 else modifier.endOffset
 }
 
 private fun String.trimmedSelectTarget(
@@ -59,9 +68,7 @@ private fun String.trimmedSelectTarget(
     endOffset: Int,
     commaOffset: Int?,
 ): SourceSelectTarget? {
-    var start = startOffset
-    var end = endOffset
-    while (start < end && this[start].isWhitespace()) start++
-    while (end > start && this[end - 1].isWhitespace()) end--
+    val start = skipWhitespaceAndComments(startOffset, endOffset)
+    val end = sqlCodeEnd(start, endOffset)
     return if (start < end) SourceSelectTarget(startOffset = start, endOffset = end, commaOffset = commaOffset) else null
 }
