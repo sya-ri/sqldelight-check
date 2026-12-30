@@ -60,7 +60,7 @@ public class FixApplier {
                 if (candidate.edits.any { occupied.overlaps(it) }) {
                     skippedFixes += candidate.toSkippedFix(FixSkipReason.OverlappingCandidate)
                 } else {
-                    candidate.edits.forEach { occupied[it.startOffset] = it.endOffset }
+                    candidate.edits.forEach { (val startOffset, val endOffset) -> occupied[startOffset] = endOffset }
                     selected += candidate
                 }
             }

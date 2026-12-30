@@ -49,10 +49,10 @@ public class NoUnknownQualifierRule : Rule {
                     // An inner FROM is only visible inside its own subquery.
                     subqueries.any { block ->
                         if (start !in block.startOffset until block.endOffset) return@any false
-                        val depth = structure.tokens[block.startTokenIndex].parenthesisDepth + 1
-                        nestedTables.any { table ->
-                            table.depth == depth && table.sourceStartOffset in block.startOffset until block.endOffset &&
-                                (table.tableName.equals(reference.qualifier, true) || table.alias?.text.equals(reference.qualifier, true))
+                        val expectedDepth = structure.tokens[block.startTokenIndex].parenthesisDepth + 1
+                        nestedTables.any { (val depth, val sourceStartOffset, val tableName, val alias) ->
+                            depth == expectedDepth && sourceStartOffset in block.startOffset until block.endOffset &&
+                                (tableName.equals(reference.qualifier, true) || alias?.text.equals(reference.qualifier, true))
                         }
                     }
                 }

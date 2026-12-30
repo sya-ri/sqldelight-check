@@ -21,16 +21,16 @@ public class SelectTargetNewlineRule : Rule {
         reporter: DiagnosticReporter,
     ) {
         val content = context.file.content
-        context.sourceSelectClauseTargets().forEach { clause ->
-            if (clause.targets.size < 2) return@forEach
-            if (!content.hasNewlineBetween(clause.targets.first().startOffset, clause.targets.last().endOffset)) return@forEach
+        context.sourceSelectClauseTargets().forEach { (val select, val listEndOffset, val targets) ->
+            if (targets.size < 2) return@forEach
+            if (!content.hasNewlineBetween(targets.first().startOffset, targets.last().endOffset)) return@forEach
             val misplacedTargetStarts =
-                clause.targets.mapIndexedNotNull { index, target ->
+                targets.mapIndexedNotNull { index, target ->
                     // A modifier such as DISTINCT can already start the first
                     // target line. Moving it beside SELECT must not leave a gap.
                     val onOwnLine =
                         if (index == 0) {
-                            content.hasNewlineBetween(clause.select.endOffset, target.startOffset)
+                            content.hasNewlineBetween(select.endOffset, target.startOffset)
                         } else {
                             content.isListItemOnOwnLine(target.startOffset)
                         }
@@ -43,7 +43,7 @@ public class SelectTargetNewlineRule : Rule {
                     severity = defaultSeverity,
                     message = "Multiline SELECT lists should put each result expression on its own line.",
                     file = context.file,
-                    range = content.rangeAtOffsets(clause.select.startOffset, clause.listEndOffset),
+                    range = content.rangeAtOffsets(select.startOffset, listEndOffset),
                     database = context.database,
                     fixes = listOf(content.startOwnLineFix(misplacedTargetStarts, "Move SELECT targets to their own lines")),
                 ),

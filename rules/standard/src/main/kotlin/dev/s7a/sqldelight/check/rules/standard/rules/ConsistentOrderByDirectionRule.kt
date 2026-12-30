@@ -25,20 +25,20 @@ public class ConsistentOrderByDirectionRule : Rule {
         reporter: DiagnosticReporter,
     ) {
         val content = context.file.content
-        for (clause in context.byClauses(SqlDialectSourceTerm.Order)) {
-            if (clause.items.size < 2) continue
-            if (context.sourceStructure.contextAtOffset(clause.endOffset)?.isSourceTerm(SqlDialectSourceTerm.Using) == true) continue
-            val items = clause.items.map { context.orderByItem(it) }
-            if (items.all { it.direction != null } || items.none { it.direction != null }) continue
+        for ((val keyword, val by, val endOffset, val items) in context.byClauses(SqlDialectSourceTerm.Order)) {
+            if (items.size < 2) continue
+            if (context.sourceStructure.contextAtOffset(endOffset)?.isSourceTerm(SqlDialectSourceTerm.Using) == true) continue
+            val orderItems = items.map { context.orderByItem(it) }
+            if (orderItems.all { it.direction != null } || orderItems.none { it.direction != null }) continue
 
             reporter.report(
                 RuleDiagnostic(
                     severity = defaultSeverity,
                     message = "ORDER BY should specify ASC/DESC for all columns or for none of them.",
                     file = context.file,
-                    range = content.rangeAtOffsets(clause.keyword.token.startOffset, clause.by.endOffset),
+                    range = content.rangeAtOffsets(keyword.token.startOffset, by.endOffset),
                     database = context.database,
-                    fixes = listOf(content.addImplicitAscFix(items)),
+                    fixes = listOf(content.addImplicitAscFix(orderItems)),
                 ),
             )
         }

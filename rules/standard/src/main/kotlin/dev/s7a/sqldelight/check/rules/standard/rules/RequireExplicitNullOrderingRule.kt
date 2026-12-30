@@ -24,9 +24,8 @@ public class RequireExplicitNullOrderingRule : Rule {
         val content = context.file.content
         for (clause in context.byClauses(SqlDialectSourceTerm.Order)) {
             for (item in clause.items) {
-                val order = context.orderByItem(item)
-                val direction = order.direction ?: continue
-                if (order.hasNullOrdering) continue
+                (val direction, val hasNullOrdering) = context.orderByItem(item)
+                if (direction == null || hasNullOrdering) continue
                 reporter.report(
                     RuleDiagnostic(
                         severity = defaultSeverity,
