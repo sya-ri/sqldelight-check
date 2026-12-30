@@ -20,7 +20,7 @@ plugins {
 }
 
 group = "dev.s7a"
-version = "0.3.3"
+version = "0.3.4"
 
 val dokkaOlderVersionsDir = layout.buildDirectory.dir("dokka/olderVersions")
 

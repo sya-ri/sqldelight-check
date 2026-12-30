@@ -1,5 +1,20 @@
 # Changelog
 
+## v0.3.4
+
+### Fixed
+
+- Fixed database and source file discovery with SQLDelight 2.4.0 and 2.4.1. The Gradle plugin now reads the database name
+  from the task options and the local source folders from the compilation unit.
+- Fixed SARIF reports that always identified the tool as version 0.1.1. The driver now reports the version of the
+  sqldelight-check reporter that produced the file.
+
+### Changed
+
+- Updated the SQLDelight dependency to 2.4.1. Gradle integration tests also cover 2.0.0, 2.0.2, 2.1.0, 2.2.1, 2.3.1,
+  2.3.2 and 2.4.0.
+- Updated the examples to Kotlin 2.5.0 and SQLDelight 2.4.1.
+
 ## v0.3.3
 
 ### Added

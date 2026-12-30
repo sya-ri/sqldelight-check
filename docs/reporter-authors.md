@@ -10,7 +10,7 @@ Add this dependency in a JVM library. The plugin supplies the API at runtime.
 
 ```kotlin
 dependencies {
-    compileOnly("dev.s7a:sqldelight-check-reporter-api:0.3.3")
+    compileOnly("dev.s7a:sqldelight-check-reporter-api:0.3.4")
 }
 ```
 
