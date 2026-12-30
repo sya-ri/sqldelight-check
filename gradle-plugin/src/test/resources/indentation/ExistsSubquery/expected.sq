@@ -1,0 +1,10 @@
+items:
+SELECT id
+FROM items
+WHERE active = 1
+    AND EXISTS (
+        SELECT 1
+        FROM tags
+        WHERE tags.item_id = items.id
+    )
+ORDER BY id;

@@ -1,0 +1,12 @@
+available:
+SELECT id
+FROM items
+WHERE (
+status = :status
+OR (
+status IS NULL
+AND active = 1
+)
+)
+AND price > 0
+ORDER BY id;

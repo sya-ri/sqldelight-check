@@ -1,0 +1,10 @@
+saveAndRead {
+    INSERT INTO items (id, name)
+    VALUES (:id, :name);
+    SELECT id
+    FROM items;
+}
+
+readAll:
+SELECT id
+FROM items;

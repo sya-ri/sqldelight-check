@@ -991,6 +991,46 @@ class SqlDelightCheckGradlePluginTest {
     }
 
     @Test
+    fun `fix task restores default indentation on the first run and keeps it stable`() {
+        val project = testProject(sqlDelightBuildScript())
+        val cases =
+            listOf(
+                "NestedFunctions",
+                "NestedWhere",
+                "ExistsSubquery",
+                "NestedCase",
+                "StatementGroup",
+                "SelectTargets",
+                "WrappedAnd",
+                "ScalarSubquery",
+                "SiblingCtes",
+                "LiteralAndBindParameter",
+            )
+
+        fun fixture(path: String): String =
+            requireNotNull(javaClass.getResource("/indentation/$path")) {
+                "Missing indentation fixture: $path"
+            }.readText().replace("\r\n", "\n")
+
+        val sourceDir = "src/main/sqldelight/com/example"
+        for (name in cases) {
+            project.write("$sourceDir/$name.sq", fixture("$name/input.sq"))
+        }
+
+        for (pass in 1..2) {
+            val result = project.run("sqldelightFix", "--rerun-tasks")
+            assertEquals(SUCCESS, result.task(":sqldelightFix")?.outcome)
+            for (name in cases) {
+                val actual = project.file("$sourceDir/$name.sq").readText()
+                assertEquals(fixture("$name/expected.sq"), actual, "$name after sqldelightFix run $pass")
+            }
+            val report = project.file("build/reports/sqldelight-check/report.text").readText()
+            val remaining = report.lines().filter { "standard:source-indentation" in it }
+            assertEquals(emptyList(), remaining, "Indentation diagnostics after sqldelightFix run $pass")
+        }
+    }
+
+    @Test
     fun `fix task combines newlines spacing and configured indentation in one invocation`() {
         val project =
             testProject(

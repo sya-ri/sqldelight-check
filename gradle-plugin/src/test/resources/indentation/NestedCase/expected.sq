@@ -1,0 +1,14 @@
+statuses:
+SELECT
+    CASE
+        WHEN enabled
+        THEN
+            CASE
+                WHEN archived
+                THEN 'archived'
+                ELSE 'active'
+            END
+        ELSE 'disabled'
+    END AS state,
+    name
+FROM items;
