@@ -29,12 +29,12 @@ public class NoDropTableInMigrationRule : Rule {
         val tokens = content.sqlTokens().toList()
         val parenthesisDepths = content.computeParenthesisDepths()
         tokens.zipWithNext()
-            .filter { (drop, table) ->
+            .filter { [drop, table] ->
                 drop.isTerm(SqlDialectSourceTerm.Drop) &&
                     table.isTerm(SqlDialectSourceTerm.Table) &&
                     parenthesisDepths[drop.startOffset] == 0
             }
-            .forEach { (drop, table) ->
+            .forEach { [drop, table] ->
                 reporter.report(
                     RuleDiagnostic(
                         severity = defaultSeverity,

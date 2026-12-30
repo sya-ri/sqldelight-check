@@ -79,12 +79,12 @@ internal fun String.reportOperatorSpacing(
 ) {
     operators
         .distinctBy { operator -> operator.startOffset }
-        .forEach { operator ->
-            val leftStart = horizontalWhitespaceStartBefore(operator.startOffset)
-            val rightEnd = horizontalWhitespaceEndAfter(operator.endOffset)
-            if (!canNormalize(leftStart, operator.startOffset, operator.endOffset, rightEnd)) return@forEach
+        .forEach { (val startOffset, val endOffset) ->
+            val leftStart = horizontalWhitespaceStartBefore(startOffset)
+            val rightEnd = horizontalWhitespaceEndAfter(endOffset)
+            if (!canNormalize(leftStart, startOffset, endOffset, rightEnd)) return@forEach
 
-            val operatorText = substring(operator.startOffset, operator.endOffset)
+            val operatorText = substring(startOffset, endOffset)
             val replacement = " $operatorText "
             if (substring(leftStart, rightEnd) == replacement) return@forEach
 

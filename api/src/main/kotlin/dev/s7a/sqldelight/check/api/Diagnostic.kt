@@ -54,9 +54,9 @@ public class Diagnostic
         var result = ruleId.hashCode()
         result = 31 * result + severity.hashCode()
         result = 31 * result + message.hashCode()
-        result = 31 * result + (file?.hashCode() ?: 0)
-        result = 31 * result + (range?.hashCode() ?: 0)
-        result = 31 * result + (database?.hashCode() ?: 0)
+        result = 31 * result + file.hashCode()
+        result = 31 * result + range.hashCode()
+        result = 31 * result + database.hashCode()
         result = 31 * result + fixes.hashCode()
         return result
     }

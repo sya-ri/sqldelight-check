@@ -38,7 +38,7 @@ public class MaxLineLengthRule : Rule {
                     line.text.length > maxLineLength &&
                     !(ignoreComments && line.text.isCommentLine())
             }
-            .forEach { line ->
+            .forEach { (val startOffset, val endOffset) ->
                 reporter.report(
                     RuleDiagnostic(
                         severity = defaultSeverity,
@@ -46,8 +46,8 @@ public class MaxLineLengthRule : Rule {
                         file = context.file,
                         range =
                             content.rangeAtOffsets(
-                                line.startOffset + maxLineLength,
-                                line.endOffset,
+                                startOffset + maxLineLength,
+                                endOffset,
                             ),
                         database = context.database,
                     ),

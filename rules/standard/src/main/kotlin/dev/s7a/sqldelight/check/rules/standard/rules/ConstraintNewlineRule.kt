@@ -27,28 +27,32 @@ public class ConstraintNewlineRule : Rule {
         val lines = content.linesWithRanges()
         val tokens = content.sqlTokens().toList()
         val parenthesisDepths = content.computeParenthesisDepths()
-        val mappedTypes = content.mappedTypeNames(context.database.dialect.sourcePatterns).toList()
-        content.createTableBodies(tokens, parenthesisDepths).forEach bodyLoop@{ body ->
-            val items = content.commaSeparatedClauseItems(body.openOffset + 1, body.closeOffset, body.itemDepth, parenthesisDepths)
+        val sourcePatterns = context.database.dialect.sourcePatterns
+        val mappedTypes = content.mappedTypeNames(sourcePatterns).toList()
+        val bodies = content.createTableBodies(tokens, parenthesisDepths)
+        bodies.forEach bodyLoop@{ (val openOffset, val closeOffset, val itemDepth) ->
+            val items = content.commaSeparatedClauseItems(openOffset + 1, closeOffset, itemDepth, parenthesisDepths)
             if (!content.isMultilineItemList(items)) return@bodyLoop
 
             items.forEach { item ->
                 val itemLine = lines.lineContaining(item.startOffset) ?: return@forEach
                 val indentation = itemLine.text.takeWhile { character -> character == ' ' || character == '\t' }
-                content.createTableConstraintTokens(item, body.itemDepth, context.database.dialect.sourcePatterns, mappedTypes, parenthesisDepths).forEach { constraint ->
-                    val line = lines.lineContaining(constraint.startOffset) ?: return@forEach
-                    if (line.firstNonWhitespaceOffset == constraint.startOffset) return@forEach
+                val constraints =
+                    content.createTableConstraintTokens(item, itemDepth, sourcePatterns, mappedTypes, parenthesisDepths)
+                constraints.forEach constraintLoop@{ (val startOffset, val endOffset) ->
+                    val line = lines.lineContaining(startOffset) ?: return@constraintLoop
+                    if (line.firstNonWhitespaceOffset == startOffset) return@constraintLoop
                     reporter.report(
                         RuleDiagnostic(
                             severity = defaultSeverity,
                             message = "Multiline CREATE TABLE constraints should start their own line.",
                             file = context.file,
-                            range = content.rangeAtOffsets(constraint.startOffset, constraint.endOffset),
+                            range = content.rangeAtOffsets(startOffset, endOffset),
                             database = context.database,
                             fixes =
                                 listOf(
                                     content.startOwnLineFix(
-                                        constraint.startOffset,
+                                        startOffset,
                                         "Move constraint to its own line",
                                         indentation,
                                     ),

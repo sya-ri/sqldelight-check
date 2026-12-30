@@ -28,7 +28,7 @@ public class SqlResultColumnFacts(
 
     override fun hashCode(): Int {
         var result = range.hashCode()
-        result = 31 * result + (alias?.hashCode() ?: 0)
+        result = 31 * result + alias.hashCode()
         result = 31 * result + wildcard.hashCode()
         return result
     }

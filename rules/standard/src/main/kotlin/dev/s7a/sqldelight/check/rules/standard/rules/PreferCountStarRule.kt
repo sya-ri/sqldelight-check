@@ -31,20 +31,21 @@ public class PreferCountStarRule : Rule {
             .forEach { token ->
                 val parenthesisOffset = content.nextNonHorizontalWhitespaceOffset(token.endOffset) ?: return@forEach
                 if (content[parenthesisOffset] != '(') return@forEach
-                val argument = content.countRowArgument(parenthesisOffset + 1) ?: return@forEach
+                (val text, val startOffset, val endOffset) =
+                    content.countRowArgument(parenthesisOffset + 1) ?: return@forEach
 
-                val range = content.rangeAtOffsets(argument.startOffset, argument.endOffset)
+                val range = content.rangeAtOffsets(startOffset, endOffset)
                 reporter.report(
                     RuleDiagnostic(
                         severity = defaultSeverity,
-                        message = "Use COUNT(*) for row counts instead of COUNT(${argument.text}).",
+                        message = "Use COUNT(*) for row counts instead of COUNT($text).",
                         file = context.file,
                         range = range,
                         database = context.database,
                         fixes =
                             listOf(
                                 Fix(
-                                    title = "Replace COUNT(${argument.text}) argument with *",
+                                    title = "Replace COUNT($text) argument with *",
                                     safety = FixSafety.Unsafe,
                                     edits = listOf(TextEdit(range = range, replacement = "*")),
                                 ),

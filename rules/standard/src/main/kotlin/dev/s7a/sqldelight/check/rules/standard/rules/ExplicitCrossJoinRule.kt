@@ -98,7 +98,7 @@ private fun List<SqlToken>.joinSegmentEnd(
     asSequence()
         .drop(startIndex)
         .withIndex()
-        .firstOrNull { (relativeIndex, token) ->
+        .firstOrNull { [relativeIndex, token] ->
             token.startOffset < statementEnd &&
                 parenthesisDepths[token.startOffset] == joinDepth &&
                 (

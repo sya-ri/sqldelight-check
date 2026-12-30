@@ -22,27 +22,28 @@ import dev.s7a.sqldelight.check.api.withoutExpressions
 public val HsqlDialectSourcePatterns: SqlDialectSourcePatterns =
     SqlDialectSourcePatterns(
         patterns =
-            SqlDialectSourcePatterns.SourceScannerDefault.patterns
-                .withoutExpressions("ON CONFLICT") +
-                sourcePatterns(
+            buildSet {
+                this += SqlDialectSourcePatterns.SourceScannerDefault.patterns
+                    .withoutExpressions("ON CONFLICT")
+                this += sourcePatterns(
                     "CALL",
                     "MERGE",
                     "SCRIPT",
                     "SHUTDOWN",
                     "TRUNCATE",
                     roles = setOf(StatementStart, SqlDelightStatementStart),
-                ) +
-                sourcePatterns("MERGE", roles = setOf(SqlDelightExecutableStatementStart)) +
-                sourcePatterns("WITH MERGE", roles = setOf(StatementContinuation)) +
-                sourcePatterns("FETCH", roles = setOf(TableReferenceBoundary, ClauseBoundary)) +
-                sourcePatterns(
+                )
+                this += sourcePatterns("MERGE", roles = setOf(SqlDelightExecutableStatementStart))
+                this += sourcePatterns("WITH MERGE", roles = setOf(StatementContinuation))
+                this += sourcePatterns("FETCH", roles = setOf(TableReferenceBoundary, ClauseBoundary))
+                this += sourcePatterns(
                     "FETCH {FIRST|NEXT} [ROW|ROWS]",
                     "MERGE INTO",
                     "WHEN MATCHED",
                     "WHEN NOT MATCHED",
                     roles = setOf(ClauseBoundary),
-                ) +
-                sourcePatterns(
+                )
+                this += sourcePatterns(
                     "BACKUP DATABASE",
                     "CHECKPOINT",
                     "PERFORM EXPORT",
@@ -50,16 +51,16 @@ public val HsqlDialectSourcePatterns: SqlDialectSourcePatterns =
                     "SCRIPT",
                     "SHUTDOWN",
                     roles = setOf(SystemOperationStatement),
-                ) +
-                sourcePatterns("SET DATABASE", "SET FILES", roles = setOf(DatabaseFileSettingStatement)) +
-                sourcePatterns("CREATE TEXT TABLE", roles = setOf(TextTableSourceStatement)) +
-                sourcePatterns("SET TABLE", roles = setOf(TextTableSourceBindingStart)) +
-                sourcePatterns("SOURCE", roles = setOf(TextTableSourceClause)) +
-                sourcePatterns(
+                )
+                this += sourcePatterns("SET DATABASE", "SET FILES", roles = setOf(DatabaseFileSettingStatement))
+                this += sourcePatterns("CREATE TEXT TABLE", roles = setOf(TextTableSourceStatement))
+                this += sourcePatterns("SET TABLE", roles = setOf(TextTableSourceBindingStart))
+                this += sourcePatterns("SOURCE", roles = setOf(TextTableSourceClause))
+                this += sourcePatterns(
                     "FETCH",
                     roles = setOf(OrderByBoundary, GroupByBoundary, PredicateBoundary, JoinConditionBoundary),
-                ) +
-                sourcePatterns(
+                )
+                this += sourcePatterns(
                     "IDENTITY",
                     "INTERVAL",
                     "LONGVARBINARY",
@@ -68,6 +69,7 @@ public val HsqlDialectSourcePatterns: SqlDialectSourcePatterns =
                     "TINYINT",
                     "UUID",
                     roles = setOf(DataTypeName),
-                ) +
-                sourcePatterns("MERGE", "MATCHED", "NEXT", "ROW", "ROWS", roles = setOf(KeywordCaseTarget)),
+                )
+                this += sourcePatterns("MERGE", "MATCHED", "NEXT", "ROW", "ROWS", roles = setOf(KeywordCaseTarget))
+            },
     )

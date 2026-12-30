@@ -25,15 +25,15 @@ public class QueryNameCaseRule : Rule {
         if (context.file.kind != SourceFileKind.Query) return
 
         val content = context.file.content
-        content.sqlDelightLabels().forEach { label ->
-            if (label.name.isLowerCamelIdentifier()) return@forEach
+        content.sqlDelightLabels().forEach { (val name, val startOffset, val endOffset) ->
+            if (name.isLowerCamelIdentifier()) return@forEach
 
             reporter.report(
                 RuleDiagnostic(
                     severity = defaultSeverity,
-                    message = "SQLDelight query label '${label.name}' should be lower camel case.",
+                    message = "SQLDelight query label '$name' should be lower camel case.",
                     file = context.file,
-                    range = content.rangeAtOffsets(label.startOffset, label.endOffset),
+                    range = content.rangeAtOffsets(startOffset, endOffset),
                     database = context.database,
                 ),
             )
@@ -53,10 +53,10 @@ private fun String.sqlDelightLabels(): Sequence<SqlDelightLabel> =
             val first = line.firstNonWhitespaceOffset ?: return@forEach
             if (startsWith("--", first) || startsWith("/*", first)) return@forEach
 
-            val name = identifierTokenAt(first) ?: return@forEach
-            if (getOrNull(name.endOffset) != ':') return@forEach
-            if (getOrNull(name.endOffset + 1) == ':') return@forEach
+            (val name = text, val startOffset, val endOffset) = identifierTokenAt(first) ?: return@forEach
+            if (getOrNull(endOffset) != ':') return@forEach
+            if (getOrNull(endOffset + 1) == ':') return@forEach
 
-            yield(SqlDelightLabel(name = name.text, startOffset = name.startOffset, endOffset = name.endOffset))
+            yield(SqlDelightLabel(name = name, startOffset = startOffset, endOffset = endOffset))
         }
     }

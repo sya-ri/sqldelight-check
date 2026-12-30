@@ -30,13 +30,13 @@ public class NoOffsetPaginationRule : Rule {
                     parenthesisDepths[token.startOffset] == 0 &&
                     content.previousSqlCharacterBefore(token.startOffset)?.value != ':'
             }
-            .forEach { token ->
+            .forEach { (val startOffset, val endOffset) ->
                 reporter.report(
                     RuleDiagnostic(
                         severity = defaultSeverity,
                         message = "Prefer keyset pagination over OFFSET pagination for stable and scalable paging.",
                         file = context.file,
-                        range = content.rangeAtOffsets(token.startOffset, token.endOffset),
+                        range = content.rangeAtOffsets(startOffset, endOffset),
                         database = context.database,
                     ),
                 )

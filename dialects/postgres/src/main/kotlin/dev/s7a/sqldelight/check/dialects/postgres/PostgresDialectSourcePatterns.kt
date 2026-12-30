@@ -22,8 +22,9 @@ import dev.s7a.sqldelight.check.api.sourcePatterns
 public val PostgresDialectSourcePatterns: SqlDialectSourcePatterns =
     SqlDialectSourcePatterns(
         patterns =
-            SqlDialectSourcePatterns.SourceScannerDefault.patterns +
-                sourcePatterns(
+            buildSet {
+                this += SqlDialectSourcePatterns.SourceScannerDefault.patterns
+                this += sourcePatterns(
                     "ANALYZE",
                     "CALL",
                     "COMMENT",
@@ -39,10 +40,10 @@ public val PostgresDialectSourcePatterns: SqlDialectSourcePatterns =
                     "TRUNCATE",
                     "VACUUM",
                     roles = setOf(StatementStart, SqlDelightStatementStart),
-                ) +
-                sourcePatterns("INSERT SET", "UPDATE SET", roles = setOf(StatementContinuation)) +
-                sourcePatterns("FETCH", "FOR", roles = setOf(TableReferenceBoundary, ClauseBoundary)) +
-                sourcePatterns(
+                )
+                this += sourcePatterns("INSERT SET", "UPDATE SET", roles = setOf(StatementContinuation))
+                this += sourcePatterns("FETCH", "FOR", roles = setOf(TableReferenceBoundary, ClauseBoundary))
+                this += sourcePatterns(
                     "DISTINCT ON",
                     "FETCH {FIRST|NEXT} [ROW|ROWS]",
                     "FOR KEY SHARE",
@@ -51,15 +52,15 @@ public val PostgresDialectSourcePatterns: SqlDialectSourcePatterns =
                     "FOR UPDATE",
                     "ON CONFLICT",
                     roles = setOf(ClauseBoundary),
-                ) +
-                sourcePatterns("FETCH", "FOR", "RETURNING", roles = setOf(OrderByBoundary)) +
-                sourcePatterns(
+                )
+                this += sourcePatterns("FETCH", "FOR", "RETURNING", roles = setOf(OrderByBoundary))
+                this += sourcePatterns(
                     "FETCH",
                     "FOR",
                     "RETURNING",
                     roles = setOf(GroupByBoundary, PredicateBoundary, JoinConditionBoundary),
-                ) +
-                sourcePatterns(
+                )
+                this += sourcePatterns(
                     "BIGSERIAL",
                     "BYTEA",
                     "CIDR",
@@ -75,8 +76,8 @@ public val PostgresDialectSourcePatterns: SqlDialectSourcePatterns =
                     "UUID",
                     "XML",
                     roles = setOf(DataTypeName),
-                ) +
-                sourcePatterns(
+                )
+                this += sourcePatterns(
                     "ARRAY_AGG",
                     "CURRENT_DATE",
                     "CURRENT_TIME",
@@ -89,9 +90,9 @@ public val PostgresDialectSourcePatterns: SqlDialectSourcePatterns =
                     "STRING_AGG",
                     "UNNEST",
                     roles = setOf(CommonFunctionName),
-                ) +
-                sourcePatterns("ILIKE", "LATERAL", "MATERIALIZED", "OVERLAPS", "SIMILAR", "UNNEST", roles = setOf(AliasBoundary)) +
-                sourcePatterns(
+                )
+                this += sourcePatterns("ILIKE", "LATERAL", "MATERIALIZED", "OVERLAPS", "SIMILAR", "UNNEST", roles = setOf(AliasBoundary))
+                this += sourcePatterns(
                     "ILIKE",
                     "LATERAL",
                     "MATERIALIZED",
@@ -100,27 +101,28 @@ public val PostgresDialectSourcePatterns: SqlDialectSourcePatterns =
                     "TEMPORARY",
                     "UNLOGGED",
                     roles = setOf(KeywordCaseTarget),
-                ) +
-                sourcePatterns("DROP COLUMN", roles = setOf(ColumnDropOperation)) +
-                sourcePatterns("RENAME COLUMN", roles = setOf(ColumnRenameOperation)) +
-                sourcePatterns("RENAME TO", roles = setOf(TableRenameOperation)) +
-                sourcePatterns(
+                )
+                this += sourcePatterns("DROP COLUMN", roles = setOf(ColumnDropOperation))
+                this += sourcePatterns("RENAME COLUMN", roles = setOf(ColumnRenameOperation))
+                this += sourcePatterns("RENAME TO", roles = setOf(TableRenameOperation))
+                this += sourcePatterns(
                     "CREATE INDEX CONCURRENTLY",
                     "CREATE UNIQUE INDEX CONCURRENTLY",
                     roles = setOf(CreateConcurrentIndexStatementStart),
-                ) +
-                sourcePatterns("CONCURRENTLY", roles = setOf(ConcurrentlyClause)) +
-                sourcePatterns("REINDEX", roles = setOf(ReindexStatementStart)) +
-                sourcePatterns("SYSTEM", roles = setOf(ReindexSystemTarget)) +
-                sourcePatterns("TYPE", roles = setOf(ColumnTypeChangeOperation)) +
-                sourcePatterns("NOT VALID", roles = setOf(NotValidConstraintClause)) +
-                sourcePatterns("BIGSERIAL", "SERIAL", "SMALLSERIAL", roles = setOf(SerialDataTypeName)) +
-                sourcePatterns(
+                )
+                this += sourcePatterns("CONCURRENTLY", roles = setOf(ConcurrentlyClause))
+                this += sourcePatterns("REINDEX", roles = setOf(ReindexStatementStart))
+                this += sourcePatterns("SYSTEM", roles = setOf(ReindexSystemTarget))
+                this += sourcePatterns("TYPE", roles = setOf(ColumnTypeChangeOperation))
+                this += sourcePatterns("NOT VALID", roles = setOf(NotValidConstraintClause))
+                this += sourcePatterns("BIGSERIAL", "SERIAL", "SMALLSERIAL", roles = setOf(SerialDataTypeName))
+                this += sourcePatterns(
                     "CURRENT_TIMESTAMP",
                     "GEN_RANDOM_UUID",
                     "NOW",
                     "RANDOM",
                     "UUID_GENERATE_V4",
                     roles = setOf(VolatileDefaultFunction),
-                ),
+                )
+            },
     )

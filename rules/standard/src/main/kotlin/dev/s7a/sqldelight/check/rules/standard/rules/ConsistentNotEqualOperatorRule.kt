@@ -30,8 +30,8 @@ public class ConsistentNotEqualOperatorRule : Rule {
             .sqlCharacters()
             .mapNotNull { character -> content.comparisonOperatorAt(character.offset) }
             .distinctBy { operator -> operator.startOffset }
-            .forEach { operator ->
-                val operatorText = content.substring(operator.startOffset, operator.endOffset)
+            .forEach { (val startOffset, val endOffset) ->
+                val operatorText = content.substring(startOffset, endOffset)
                 if (operatorText !in setOf("!=", "<>")) return@forEach
 
                 val preferred = preferredOperator
@@ -41,7 +41,7 @@ public class ConsistentNotEqualOperatorRule : Rule {
                 }
                 if (operatorText == preferred) return@forEach
 
-                val range = content.rangeAtOffsets(operator.startOffset, operator.endOffset)
+                val range = content.rangeAtOffsets(startOffset, endOffset)
                 reporter.report(
                     RuleDiagnostic(
                         severity = defaultSeverity,

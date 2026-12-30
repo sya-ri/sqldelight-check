@@ -138,8 +138,7 @@ public class SqlDelightCheckEngine {
                             override val file: SourceFile = file
                             override val options: RuleOptions = RuleOptions(ruleConfig.options)
                             override val facts: SqlFacts = facts
-                            override val sourceStructure: SqlSourceStructure
-                                get() = lazySourceStructure.value
+                            override val sourceStructure: SqlSourceStructure by lazySourceStructure
                         }
                     val enablement = ruleConfig.enablement ?: ruleSetConfig.enablement
                     if (!candidate.rule.shouldRun(context, enablement)) return@map RuleOutcome(null, emptyList())
@@ -162,30 +161,30 @@ public class SqlDelightCheckEngine {
                 }
                 .toList()
         val executedRuleIds = outcomes.mapNotNull { it.ruleId }
-        val diagnostics =
-            outcomes
-                .flatMap { it.diagnostics }
-                .filterNot { diagnostic ->
+        return buildList {
+            outcomes.forEach { outcome ->
+                outcome.diagnostics.filterNotTo(this) { diagnostic ->
                     disableDirectives.suppresses(diagnostic) || config.baseline.suppresses(diagnostic)
                 }
-        trace.fileRules(database, file, executedRuleIds)
-        return diagnostics +
-            coreSeverities.requireSuppressionReason.orEmptyDiagnostics { severity ->
-                disableDirectives.suppressionReasonDiagnostics(
+            }
+            trace.fileRules(database, file, executedRuleIds)
+            coreSeverities.requireSuppressionReason?.let { severity ->
+                this += disableDirectives.suppressionReasonDiagnostics(
                     file = file,
                     ruleId = coreRequireSuppressionReasonRuleId,
                     severity = severity,
                     database = database,
                 )
-            } +
-            coreSeverities.noRedundantSuppression.orEmptyDiagnostics { severity ->
-                disableDirectives.redundantDisableDiagnostics(
+            }
+            coreSeverities.noRedundantSuppression?.let { severity ->
+                this += disableDirectives.redundantDisableDiagnostics(
                     file = file,
                     ruleId = coreNoRedundantSuppressionRuleId,
                     severity = severity,
                     database = database,
                 )
             }
+        }
     }
 
     private fun Rule.shouldRun(
@@ -302,9 +301,6 @@ private fun coreRuleSeverity(
 
 private val Rule.defaultEnabled: Boolean?
     get() = if (defaultEnable) null else false
-
-private inline fun Severity?.orEmptyDiagnostics(block: (Severity) -> List<Diagnostic>): List<Diagnostic> =
-    this?.let(block).orEmpty()
 
 /**
  * Wraps an [AnalysisTrace] so that callbacks invoked from parallel worker threads are serialised,

@@ -31,13 +31,13 @@ public class NoDropColumnInMigrationRule : Rule {
             .toList()
             .sqlStatements()
             .mapNotNull { statement -> statement.findAlterTableOperation("drop", "column") }
-            .forEach { match ->
+            .forEach { [drop, column] ->
                 reporter.report(
                     RuleDiagnostic(
                         severity = defaultSeverity,
                         message = "Avoid DROP COLUMN in SQLDelight migrations unless the destructive change is intentional.",
                         file = context.file,
-                        range = content.rangeAtOffsets(match.first.startOffset, match.second.endOffset),
+                        range = content.rangeAtOffsets(drop.startOffset, column.endOffset),
                         database = context.database,
                     ),
                 )
@@ -52,8 +52,8 @@ internal fun List<SqlToken>.findAlterTableOperation(
     if (!startsWithKeywords("alter", "table")) return null
     return indices.drop(2)
         .zipWithNext()
-        .firstOrNull { (left, right) -> get(left).isKeyword(first) && get(right).isKeyword(second) }
-        ?.let { (left, right) -> get(left) to get(right) }
+        .firstOrNull { [left, right] -> get(left).isKeyword(first) && get(right).isKeyword(second) }
+        ?.let { [left, right] -> get(left) to get(right) }
 }
 
 internal fun List<SqlToken>.startsWithKeywords(vararg keywords: String): Boolean =

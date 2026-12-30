@@ -101,7 +101,7 @@ private fun String.hasTableReferenceSeparator(
     sqlCharacters()
         .dropWhile { character -> character.offset < startOffset }
         .takeWhile { character -> character.offset < endOffset }
-        .any { character -> character.value == ',' && parenthesisDepths[character.offset] == depth }
+        .any { (val offset, val value) -> value == ',' && parenthesisDepths[offset] == depth }
 
 private fun List<SqlSourceTokenContext>.normalizedTextsFrom(index: Int): List<String> =
     drop(index).map { context -> context.token.normalizedText }

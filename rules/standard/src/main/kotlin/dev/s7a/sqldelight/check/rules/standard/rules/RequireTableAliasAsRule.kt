@@ -28,16 +28,16 @@ public class RequireTableAliasAsRule : Rule {
         reporter: DiagnosticReporter,
     ) {
         val content = context.file.content
-        content.tableReferences(context.database.dialect.sourcePatterns).forEach { reference ->
-            val alias = reference.alias ?: return@forEach
-            if (reference.aliasUsesAs) return@forEach
+        content.tableReferences(context.database.dialect.sourcePatterns).forEach { (val alias, val aliasUsesAs) ->
+            (val startOffset, val endOffset) = alias ?: return@forEach
+            if (aliasUsesAs) return@forEach
 
             reporter.report(
                 RuleDiagnostic(
                     severity = defaultSeverity,
                     message = "Table aliases should use AS.",
                     file = context.file,
-                    range = content.rangeAtOffsets(alias.startOffset, alias.endOffset),
+                    range = content.rangeAtOffsets(startOffset, endOffset),
                     database = context.database,
                     fixes =
                         listOf(
@@ -47,7 +47,7 @@ public class RequireTableAliasAsRule : Rule {
                                 edits =
                                     listOf(
                                         TextEdit(
-                                            range = content.rangeAtOffsets(alias.startOffset, alias.startOffset),
+                                            range = content.rangeAtOffsets(startOffset, startOffset),
                                             replacement = "AS ",
                                         ),
                                     ),

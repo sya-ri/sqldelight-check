@@ -30,12 +30,12 @@ public class LiteralCaseRule : Rule {
             .sqlTokens()
             .filter { token -> literalTerms.any { term -> token.isTerm(term) } }
             .filterNot { token -> token.text == token.text.uppercase() }
-            .forEach { token ->
-                val range = content.rangeAtOffsets(token.startOffset, token.endOffset)
+            .forEach { (val text, val startOffset, val endOffset) ->
+                val range = content.rangeAtOffsets(startOffset, endOffset)
                 reporter.report(
                     RuleDiagnostic(
                         severity = defaultSeverity,
-                        message = "SQL literal '${token.text}' should be uppercase.",
+                        message = "SQL literal '$text' should be uppercase.",
                         file = context.file,
                         range = range,
                         database = context.database,
@@ -44,7 +44,7 @@ public class LiteralCaseRule : Rule {
                                 Fix(
                                     title = "Uppercase literal",
                                     safety = FixSafety.Unsafe,
-                                    edits = listOf(TextEdit(range = range, replacement = token.text.uppercase())),
+                                    edits = listOf(TextEdit(range = range, replacement = text.uppercase())),
                                 ),
                             ),
                     ),

@@ -25,14 +25,14 @@ public class NoDuplicateQueryLabelRule : Rule {
 
         val content = context.file.content
         val seen = mutableSetOf<String>()
-        content.sharedSqlDelightLabels().forEach { label ->
-            if (seen.add(label.name)) return@forEach
+        content.sharedSqlDelightLabels().forEach { (val name, val startOffset, val endOffset) ->
+            if (seen.add(name)) return@forEach
             reporter.report(
                 RuleDiagnostic(
                     severity = defaultSeverity,
-                    message = "SQLDelight label '${label.name}' is duplicated in this file.",
+                    message = "SQLDelight label '$name' is duplicated in this file.",
                     file = context.file,
-                    range = content.rangeAtOffsets(label.startOffset, label.endOffset),
+                    range = content.rangeAtOffsets(startOffset, endOffset),
                     database = context.database,
                 ),
             )

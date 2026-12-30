@@ -26,10 +26,9 @@ public class NoSelectDistinctWithGroupByRule : Rule {
         val tokens = content.sqlTokens().toList()
         tokens.forEachIndexed { index, token ->
             if (!token.isTerm(SqlDialectSourceTerm.Select)) return@forEachIndexed
-            val distinct = tokens
-                .getOrNull(index + 1)
-                ?.takeIf { it.isTerm(SqlDialectSourceTerm.Distinct) }
-                ?: return@forEachIndexed
+            (val distinctStart = startOffset, val distinctEnd = endOffset) =
+                tokens.getOrNull(index + 1)?.takeIf { it.isTerm(SqlDialectSourceTerm.Distinct) }
+                    ?: return@forEachIndexed
             val statementEnd = content.statementEndAfter(token.startOffset)
             val statementTokens = tokens.drop(index + 2).takeWhile { candidate -> candidate.startOffset < statementEnd }
             if (!statementTokens.containsTermPair(SqlDialectSourceTerm.Group, SqlDialectSourceTerm.By)) return@forEachIndexed
@@ -39,13 +38,13 @@ public class NoSelectDistinctWithGroupByRule : Rule {
                     severity = defaultSeverity,
                     message = "SELECT DISTINCT with GROUP BY is ambiguous; remove one of them.",
                     file = context.file,
-                    range = content.rangeAtOffsets(distinct.startOffset, distinct.endOffset),
+                    range = content.rangeAtOffsets(distinctStart, distinctEnd),
                     database = context.database,
                     fixes =
                         listOf(
                             content.deleteTokenFix(
-                                distinct.startOffset,
-                                content.inlineWhitespaceEndAfter(distinct.endOffset),
+                                distinctStart,
+                                content.inlineWhitespaceEndAfter(distinctEnd),
                                 "Remove DISTINCT",
                             ),
                         ),

@@ -35,7 +35,7 @@ public class RequireOrderByWithLimitRule : Rule {
                     .drop(index + 1)
                     .takeWhile { candidate -> candidate.startOffset < statementEnd }
                     .filter { candidate -> parenthesisDepths[candidate.startOffset] == 0 }
-            val limitOrOffset =
+            (val clauseStart = startOffset, val clauseEnd = endOffset) =
                 statementTokens.firstOrNull { candidate ->
                     candidate.isTerm(SqlDialectSourceTerm.Limit) || candidate.isTerm(SqlDialectSourceTerm.Offset)
                 }
@@ -47,7 +47,7 @@ public class RequireOrderByWithLimitRule : Rule {
                     severity = defaultSeverity,
                     message = "SELECT statements with LIMIT or OFFSET should also specify ORDER BY.",
                     file = context.file,
-                    range = content.rangeAtOffsets(limitOrOffset.startOffset, limitOrOffset.endOffset),
+                    range = content.rangeAtOffsets(clauseStart, clauseEnd),
                     database = context.database,
                 ),
             )

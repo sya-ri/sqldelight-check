@@ -144,10 +144,10 @@ private fun String.selectTargets(
     sqlCharacters()
         .dropWhile { character -> character.offset < startOffset }
         .takeWhile { character -> character.offset < endOffset }
-        .forEach { character ->
-            if (character.value == ',' && parenthesisDepths[character.offset] == depth) {
-                trimmedTarget(start, character.offset)?.let(targets::add)
-                start = character.offset + 1
+        .forEach { (val offset, val value) ->
+            if (value == ',' && parenthesisDepths[offset] == depth) {
+                trimmedTarget(start, offset)?.let(targets::add)
+                start = offset + 1
             }
         }
     trimmedTarget(start, endOffset)?.let(targets::add)
