@@ -46,3 +46,27 @@ jobs:
 
       - name: Qodana
         uses: JetBrains/qodana-action@v2026.3.4
+        with:
+          # Reproduce the full 0.3.4 publish PR comparison while preparing the fix.
+          pr-mode: false
+          args: --commit c11ce3f431b1c1f118bbd9bb1e53f6192b5aab45
+          post-pr-comment: false
+
+      - name: Identify all reported locations for the release comparison
+        if: failure()
+        shell: python
+        run: |
+          import json
+          import os
+          from pathlib import Path
+
+          folder = Path(os.environ["RUNNER_TEMP"]) / "qodana/results"
+          for report in folder.glob("*.sarif.json"):
+              for run in json.loads(report.read_text())["runs"]:
+                  for issue in run.get("results", []):
+                      if issue.get("baselineState") in ("absent", "unchanged"):
+                          continue
+                      for entry in issue.get("locations", []):
+                          loc = entry["physicalLocation"]
+                          source = Path(loc["artifactLocation"]["uri"])
+                          print("Location", issue["ruleId"], source.name, loc["region"]["startLine"])
