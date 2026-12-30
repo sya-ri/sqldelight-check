@@ -5,6 +5,7 @@ import dev.s7a.sqldelight.check.api.Fix
 import dev.s7a.sqldelight.check.api.FixSafety
 import dev.s7a.sqldelight.check.api.SourcePosition
 import dev.s7a.sqldelight.check.api.TextEdit
+import java.util.TreeMap
 
 /**
  * Applies non-overlapping text edits from diagnostics.
@@ -20,6 +21,7 @@ public class FixApplier {
     ): FixApplicationResult {
         val candidates = mutableListOf<FixCandidate>()
         val skippedFixes = mutableListOf<SkippedFix>()
+        val lines by lazy(LazyThreadSafetyMode.NONE) { LineOffsets(content) }
 
         diagnostics.forEach { diagnostic ->
             val fix =
@@ -35,9 +37,9 @@ public class FixApplier {
 
             val edits =
                 fix.edits
-                    .mapIndexedNotNull { index, edit -> edit.toOffsetEdit(content, index) }
+                    .mapIndexedNotNull { index, edit -> edit.toOffsetEdit(lines, index) }
                     .sortedBy { edit -> edit.startOffset }
-            if (edits.size != fix.edits.size) {
+            if (edits.isEmpty() || edits.size != fix.edits.size) {
                 skippedFixes += fix.toSkippedFix(diagnostic, FixSkipReason.InvalidRange)
                 return@forEach
             }
@@ -49,12 +51,16 @@ public class FixApplier {
         }
 
         val selected = mutableListOf<FixCandidate>()
+        // A multi-edit fix owns only the spans it changes. For example, moving
+        // SELECT targets must still allow formatting inside each expression.
+        val occupied = TreeMap<Int, Int>()
         candidates
-            .sortedBy { candidate -> candidate.startOffset }
+            .sortedBy { candidate -> candidate.edits.first().startOffset }
             .forEach { candidate ->
-                if (selected.any { selectedCandidate -> selectedCandidate.overlaps(candidate) }) {
+                if (candidate.edits.any { occupied.overlaps(it) }) {
                     skippedFixes += candidate.toSkippedFix(FixSkipReason.OverlappingCandidate)
                 } else {
+                    candidate.edits.forEach { occupied[it.startOffset] = it.endOffset }
                     selected += candidate
                 }
             }
@@ -84,13 +90,15 @@ private data class FixCandidate(
     val fix: Fix,
     val edits: List<OffsetEdit>,
 ) {
-    val startOffset: Int = edits.minOf { edit -> edit.startOffset }
-    private val endOffset: Int = edits.maxOf { edit -> edit.endOffset }
-
-    fun overlaps(other: FixCandidate): Boolean =
-        startOffset < other.endOffset && other.startOffset < endOffset
-
     fun toSkippedFix(reason: FixSkipReason): SkippedFix = fix.toSkippedFix(diagnostic, reason)
+}
+
+private fun TreeMap<Int, Int>.overlaps(edit: OffsetEdit): Boolean {
+    val previous = floorEntry(edit.startOffset)
+    // Competing insertions at one offset (e.g. a space and a newline) conflict too.
+    if (previous != null && (previous.key == edit.startOffset || previous.value > edit.startOffset)) return true
+    val next = higherKey(edit.startOffset) ?: return false
+    return next < edit.endOffset
 }
 
 private data class OffsetEdit(
@@ -101,11 +109,11 @@ private data class OffsetEdit(
 )
 
 private fun TextEdit.toOffsetEdit(
-    content: String,
+    lines: LineOffsets,
     index: Int,
 ): OffsetEdit? {
-    val start = content.offsetAt(range.start) ?: return null
-    val end = content.offsetAt(range.end) ?: return null
+    val start = lines.offsetAt(range.start) ?: return null
+    val end = lines.offsetAt(range.end) ?: return null
     if (end < start) return null
     return OffsetEdit(startOffset = start, endOffset = end, replacement = replacement, index = index)
 }
@@ -124,23 +132,17 @@ private fun Fix.toSkippedFix(
         reason = reason,
     )
 
-private fun String.offsetAt(position: SourcePosition): Int? {
-    if (position.line < 1 || position.column < 1) return null
-
-    var line = 1
-    var lineStart = 0
-    while (line < position.line) {
-        val newline = indexOf('\n', startIndex = lineStart)
-        if (newline == -1) return null
-        lineStart = newline + 1
-        line++
+private class LineOffsets(content: String) {
+    private val length = content.length
+    private val starts = buildList {
+        add(0)
+        content.forEachIndexed { index, character -> if (character == '\n') add(index + 1) }
     }
 
-    val lineEnd =
-        indexOf('\n', startIndex = lineStart)
-            .takeIf { index -> index != -1 }
-            ?: length
-    val offset = lineStart + position.column - 1
-    if (offset > lineEnd) return null
-    return offset
+    fun offsetAt(position: SourcePosition): Int? {
+        val start = starts.getOrNull(position.line - 1) ?: return null
+        val end = starts.getOrNull(position.line)?.minus(1) ?: length
+        if (position.column < 1 || position.column - 1 > end - start) return null
+        return start + (position.column - 1)
+    }
 }
